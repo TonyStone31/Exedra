@@ -206,15 +206,24 @@ begin
   AResponse.ContentType := MimeTypes.GetMimeType(ExtractFileExt(Name));
   if AResponse.ContentType = '' then
     AResponse.ContentType := 'application/octet-stream';
-  if FindFirst(Name, faAnyFile, Found) <> 0 then
+  // A file's own name may hold * or ?: the size is taken only from the file
+  // of that very name.
+  Size := -1;
+  if FindFirst(Name, faAnyFile, Found) = 0 then
+  begin
+    repeat
+      if Found.Name = ExtractFileName(Name) then
+        Size := Found.Size;
+    until (Size >= 0) or (FindNext(Found) <> 0);
+    FindClose(Found);
+  end;
+  if Size < 0 then
   begin
     AResponse.Code := 404;
     AResponse.SendContent;
     Exit;
   end;
   Age := FileAge(Name);
-  Size := Found.Size;
-  FindClose(Found);
   // Kept for a year only at an address that names these very bytes: the file's own
   // age, or this start's version for a file no newer than the start. Else asked again.
   Version := ARequest.QueryFields.Values['v'];
@@ -226,6 +235,8 @@ begin
   AResponse.SetCustomHeader('Last-Modified', Stamp);
   if Trim(ARequest.GetFieldByName(HeaderIfModifiedSince)) = Stamp then
   begin
+    if Compressible(Name) and (Size <= ZipLimit) then
+      AResponse.SetCustomHeader('Vary', 'Accept-Encoding');
     AResponse.Code := 304;
     AResponse.SendContent;
     Exit;

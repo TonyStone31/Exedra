@@ -135,7 +135,8 @@ var
     Save.addEventListener('click', TJSRawEventHandler(@SaveClick));
     Tools := C.el('span', 'tools', '');
     Tools.appendChild(Save);
-    if Truthy(Channel['slug']) then
+    // only for whoever may delete one, the site's admins at first
+    if Truthy(Channel['slug']) and (TJSArray(Data['can']).indexOf('delete-channels') >= 0) then
     begin
       Gone := C.el('button', 'danger', T('Delete'));
       TJSObject(Gone)['type'] := 'button';

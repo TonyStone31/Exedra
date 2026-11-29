@@ -1637,7 +1637,7 @@ begin
 end;
 
 { GET /api/users?q=  names that start with q, for @ completion; the ones
-  here lately when q is empty }
+  here lately when q is empty.  For members: a visitor has no use for it. }
 procedure FindUsers(ARequest: TRequest; AResponse: TResponse);
 var
   List: TJSONArray;
@@ -1645,6 +1645,11 @@ var
   Found: TSQLQuery;
 begin
   CheckConnection;
+  if CurrentMember(ARequest).Id = 0 then
+  begin
+    SendText(AResponse, 403, 'Sign in or join first.');
+    Exit;
+  end;
   List := TJSONArray.Create;
   Q := ARequest.QueryFields.Values['q'];
   // Both use an index: names in order, or the latest seen first.

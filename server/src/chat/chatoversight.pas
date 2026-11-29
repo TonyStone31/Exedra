@@ -118,28 +118,42 @@ var
   Inside, Said: TStringList;
   Id, Icon: string;
 begin
+  // Nobody posts in it from here on, and if the rest fails it stays that way.
+  Exec('UPDATE rooms SET archived = 1 WHERE id = :r', [Room.Id]);
   Inside := IdsFrom('SELECT user_id FROM follows WHERE room_id = :r', [Room.Id]);
-  Said := IdsFrom('SELECT id FROM messages WHERE room_id = :r', [Room.Id]);
+  Said := nil;
   try
-    for Id in Said do
-      DeleteFilesOf(StrToInt(Id), 'message');
-    Icon := Value('SELECT avatar FROM rooms WHERE id = :r', [Room.Id]);
-    if Icon <> '' then
-      DeleteFileByToken(Icon);
-    Exec('DELETE x FROM reactions x JOIN messages m ON m.id = x.message_id WHERE m.room_id = :r', [Room.Id]);
-    Exec('DELETE x FROM mentions x JOIN messages m ON m.id = x.message_id WHERE m.room_id = :r', [Room.Id]);
-    Exec('DELETE x FROM message_rooms x JOIN messages m ON m.id = x.message_id WHERE m.room_id = :r', [Room.Id]);
-    Exec('DELETE FROM message_rooms WHERE room_id = :r', [Room.Id]);
-    Exec('DELETE FROM messages WHERE room_id = :r', [Room.Id]);
+    // The rows go all together or not at all; the files leave the disk after.
+    Exec('START TRANSACTION', []);
+    HoldFileDeletes;
+    try
+      Said := IdsFrom('SELECT id FROM messages WHERE room_id = :r', [Room.Id]);
+      for Id in Said do
+        DeleteFilesOf(StrToInt(Id), 'message');
+      Icon := Value('SELECT avatar FROM rooms WHERE id = :r', [Room.Id]);
+      if Icon <> '' then
+        DeleteFileByToken(Icon);
+      Exec('DELETE x FROM reactions x JOIN messages m ON m.id = x.message_id WHERE m.room_id = :r', [Room.Id]);
+      Exec('DELETE x FROM mentions x JOIN messages m ON m.id = x.message_id WHERE m.room_id = :r', [Room.Id]);
+      Exec('DELETE x FROM message_rooms x JOIN messages m ON m.id = x.message_id WHERE m.room_id = :r', [Room.Id]);
+      Exec('DELETE FROM message_rooms WHERE room_id = :r', [Room.Id]);
+      Exec('DELETE FROM messages WHERE room_id = :r', [Room.Id]);
+      Exec('DELETE FROM follows WHERE room_id = :r', [Room.Id]);
+      Exec('DELETE FROM room_roles WHERE room_id = :r', [Room.Id]);
+      Exec('DELETE FROM mutes WHERE room_id = :r', [Room.Id]);
+      Exec('DELETE FROM presence WHERE room_id = :r', [Room.Id]);
+      Exec('DELETE FROM typing WHERE room_id = :r', [Room.Id]);
+      Exec('UPDATE users SET last_room = '''' WHERE last_room = :s', [Room.Slug]);
+      Exec('DELETE FROM rooms WHERE id = :r', [Room.Id]);
+      Exec('COMMIT', []);
+    except
+      Exec('ROLLBACK', []);
+      EndFileDeletes(False);
+      raise;
+    end;
+    EndFileDeletes(True);
     // every message of the channel left: the chat's index is made again
     SearchChanged('chat', '');
-    Exec('DELETE FROM follows WHERE room_id = :r', [Room.Id]);
-    Exec('DELETE FROM room_roles WHERE room_id = :r', [Room.Id]);
-    Exec('DELETE FROM mutes WHERE room_id = :r', [Room.Id]);
-    Exec('DELETE FROM presence WHERE room_id = :r', [Room.Id]);
-    Exec('DELETE FROM typing WHERE room_id = :r', [Room.Id]);
-    Exec('UPDATE users SET last_room = '''' WHERE last_room = :s', [Room.Slug]);
-    Exec('DELETE FROM rooms WHERE id = :r', [Room.Id]);
     // Their pages leave it on this; IRC notices at its next check of the
     // member's channels.
     for Id in Inside do
@@ -241,15 +255,19 @@ var
   Me: TMember;
   Room: TRoom;
 begin
-  if not NeedPermission(ARequest, AResponse, 'manage-channels', Me) then
+  if not NeedPermission(ARequest, AResponse, 'delete-channels', Me) then
     Exit;
   Room := FindRoom(LowerCase(Trim(ARequest.ContentFields.Values['slug'])));
   if (Room.Id = 0) or (Room.Kind <> 'channel') then
     SendText(AResponse, 404, 'No channel by that name.')
   else if Room.Private then
     SendText(AResponse, 403, 'A private channel is deleted from the Private tab.')
+  else if SameText(Room.Slug, Trim(Setting('start_room', ''))) then
+    SendText(AResponse, 409, 'New members and visitors land in #' + Room.Slug + '. Choose another channel for them in the settings first.')
   else
   begin
+    Log(Format('channel #%s deleted by %s, with %d messages', [Room.Slug, Me.Name,
+      IntValue('SELECT COUNT(*) FROM messages WHERE room_id = :r', [Room.Id])]));
     DeleteChannel(Room);
     SendText(AResponse, 200, 'Deleted #' + Room.Slug + ', with everything said in it.');
   end;
@@ -263,6 +281,7 @@ initialization
   HTTPRouter.RegisterRoute('/api/admin/private', rmGet, @ShowPrivate);
   HTTPRouter.RegisterRoute('/api/admin/private/delete', rmPost, @DeletePrivate);
   HTTPRouter.RegisterRoute('/api/room/delete', rmPost, @DeleteOwnChannel);
-  RegisterAdminRoute('/api/admin/channel/delete', 'manage-channels');
+  RegisterPermission('delete-channels', 'Delete a public channel, with everything in it', 'admin');
+  RegisterAdminRoute('/api/admin/channel/delete', 'delete-channels');
   HTTPRouter.RegisterRoute('/api/admin/channel/delete', rmPost, @DeletePublicChannel);
 end.

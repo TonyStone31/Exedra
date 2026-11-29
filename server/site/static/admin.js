@@ -4492,7 +4492,7 @@ rtl.module("Admin_Chat",["System","JS","Web","Admin_List"],function () {
       Save.addEventListener("click",SaveClick);
       Tools = pas.Admin_List.C.el("span","tools","");
       Tools.appendChild(Save);
-      if (Boolean(Channel["slug"])) {
+      if (Boolean(Channel["slug"]) && (Data["can"].indexOf("delete-channels") >= 0)) {
         Gone = pas.Admin_List.C.el("button","danger",window.t("Delete"));
         Gone["type"] = "button";
         Gone.title = window.t("Delete the channel and every message in it");
