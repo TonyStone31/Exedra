@@ -1,0 +1,58 @@
+# Compiles the page scripts from their Pascal and checks that the
+# JavaScript in server/site/static is what they compile to.
+name: Page scripts
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # the FPC source that pas2js and rtl.js are built from; bump it with
+      # the FPC trunk the pages are built with
+      FPC_SOURCE_COMMIT: 62996c6ea21272442985790e9d030d81ae9a9252
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install FPC 3.2.2
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends fp-compiler fp-units-fcl
+
+      - name: Fetch the FPC and pas2js sources
+        run: |
+          pas2js_commit=$(sed -n 's/^expected=\${PAS2JS_COMMIT:-\([0-9a-f]*\)}$/\1/p' server/src/pages/build.sh)
+          test -n "$pas2js_commit"
+          git init -q "$RUNNER_TEMP/fpc"
+          cd "$RUNNER_TEMP/fpc"
+          git remote add origin https://gitlab.com/freepascal.org/fpc/source.git
+          git sparse-checkout set packages/fcl-passrc packages/fcl-js packages/fcl-json packages/pastojs utils/pas2js
+          git fetch -q --depth 1 --filter=blob:none origin "$FPC_SOURCE_COMMIT"
+          git checkout -q FETCH_HEAD
+          git init -q "$RUNNER_TEMP/pas2js"
+          cd "$RUNNER_TEMP/pas2js"
+          git remote add origin https://gitlab.com/freepascal.org/fpc/pas2js.git
+          git fetch -q --depth 1 origin "$pas2js_commit"
+          git checkout -q FETCH_HEAD
+
+      - name: Build pas2js
+        run: |
+          s="$RUNNER_TEMP/fpc"
+          mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/units"
+          fpc -O1 -FU"$RUNNER_TEMP/units" -o"$RUNNER_TEMP/bin/pas2js" \
+            -Fu"$s/packages/fcl-passrc/src" -Fu"$s/packages/fcl-js/src" -Fu"$s/packages/fcl-json/src" \
+            -Fu"$s/packages/pastojs/src" -Fi"$s/packages/pastojs/src" "$s/utils/pas2js/pas2js.pp"
+          "$RUNNER_TEMP/bin/pas2js" -iV
+
+      - name: Check the built scripts
+        run: |
+          PAS2JS="$RUNNER_TEMP/bin/pas2js" PAS2JS_SOURCE="$RUNNER_TEMP/pas2js" \
+            PAS2JS_RTL="$RUNNER_TEMP/fpc/utils/pas2js/dist/rtl.js" server/src/pages/build.sh check

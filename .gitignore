@@ -4,6 +4,9 @@
 **/*.md
 !/.gitignore
 !/.gitattributes
+!/.github/
+!/.github/workflows/
+!/.github/workflows/*.yml
 !/README.md
 !/INSTALL.md
 !/ROADMAP.md
