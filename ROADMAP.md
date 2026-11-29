@@ -29,6 +29,9 @@ Where Exedra stands and what comes next. Dates are not promised.
   on a domain of its own.
 - One admin page for the whole site: an overview with a switch for each
   community module, and each module's pages and settings in its own group.
+- Forum: the reply that solved a topic marked by whoever started it, and
+  @names and #channels linked in posts.
+- The page scripts written in Pascal and compiled with pas2js (0.2.0).
 
 ## Next
 
@@ -38,7 +41,6 @@ Where Exedra stands and what comes next. Dates are not promised.
   Exedra serving HTTPS itself with a Let's Encrypt certificate from the
   admin page. A proxy in front stays the advice for a busy site.
 - Release builds of Exedra Desktop for Linux, Windows and macOS.
-- Forum: a solved mark on a topic, mentions.
 - Private messages for a site without channels: a setting that runs the
   chat as a private messenger only, so a forum's members can write to
   each other from a profile or a post. The admin page says so where the
@@ -62,6 +64,10 @@ Where Exedra stands and what comes next. Dates are not promised.
 
 ## Later
 
+- An editor for the wiki and the forum that shows the formatting as you
+  type, beside the Markdown one there is now. Written in Pascal and built
+  with pas2js, sharing its Markdown and editing rules with LazInk's
+  editor, small, and saving exactly the Markdown the server renders.
 - Importers as tools of their own, apart from Exedra: one that brings the
   pages of a MediaWiki site into the wiki, and one for Simple Machines
   Forum.
