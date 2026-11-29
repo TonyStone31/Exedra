@@ -225,16 +225,19 @@ end;
 
 { Messages between Me and Other with ids between After and Before, 100 at
   most, oldest first: the newest 100 when NewestFirst, else the first 100.
-  Words, when given, keeps the unlocked ones that hold it (the server
-  cannot look into locked ones). }
+  Words, when given, keeps the unlocked ones that hold every word where a
+  word starts, in the text or in the name of a file (the server cannot
+  look into locked ones). }
 function LoadDms(const Me: TMember; Other, After, Before: integer; NewestFirst: boolean; const Words: string; out Newest: integer): TJSONArray;
 var
   Item: TJSONObject;
-  Ids, Order, Html, Like, SQL: string;
+  Ids, Order, Html, SQL: string;
   Files: TJSONObject;
   Cleared: int64;
   I: integer;
   Rows: TSQLQuery;
+  Patterns: TStringArray;
+  Values: array of variant;
 begin
   Order := '';
   if NewestFirst then
@@ -247,10 +250,16 @@ begin
     ' WHERE ((d.from_id = :a AND d.to_id = :b) OR (d.from_id = :c AND d.to_id = :d))' + ' AND d.id > :after AND d.id < :before AND d.id > :cleared';
   if Words <> '' then
   begin
-    // the words as they are, not as a pattern
-    Like := StringReplace(StringReplace(StringReplace(Words, '\', '\\', [rfReplaceAll]), '%', '\%', [rfReplaceAll]), '_', '\_', [rfReplaceAll]);
-    Rows := Query(SQL + ' AND d.iv = '''' AND JSON_VALUE(d.data, ''$.text'') LIKE :q ORDER BY d.id ' + Order + ' LIMIT 100',
-      [Me.Id, Other, Other, Me.Id, After, Before, Cleared, '%' + Like + '%']);
+    Patterns := WordStartPatterns(Words);
+    // the patterns twice: once for the text, once for the file names
+    Values := [Me.Id, Other, Other, Me.Id, After, Before, Cleared];
+    for I := 0 to High(Patterns) do
+      Insert(Patterns[I], Values, Length(Values));
+    for I := 0 to High(Patterns) do
+      Insert(Patterns[I], Values, Length(Values));
+    Rows := Query(SQL + ' AND d.iv = '''' AND (' + AllWordStarts('JSON_VALUE(d.data, ''$.text'')', 't', Length(Patterns)) +
+      ' OR d.id IN (SELECT f.message_id FROM files f WHERE f.purpose = ''dmfile'' AND ' + AllWordStarts('f.name', 'f', Length(Patterns)) +
+      '))' + ' ORDER BY d.id ' + Order + ' LIMIT 100', Values);
   end
   else
     Rows := Query(SQL + ' ORDER BY d.id ' + Order + ' LIMIT 100', [Me.Id, Other, Other, Me.Id, After, Before, Cleared]);
@@ -433,13 +442,14 @@ begin
   SendJSON(AResponse, List);
 end;
 
-{ GET /api/dm/search?with=name&q=words  the unlocked messages of the
-  conversation that hold the words, the newest 100, oldest first.  Locked
+{ GET /api/dm/search?with=name&q=words&before=id  the unlocked messages of
+  the conversation that hold the words, or have a file whose name does: the
+  newest 100, or the 100 before the message before, oldest first.  Locked
   messages are not searched: the server cannot read them. }
 procedure DmSearch(ARequest: TRequest; AResponse: TResponse);
 var
   Me: TMember;
-  Other, Newest: integer;
+  Other, Newest, Before: integer;
   Words: string;
 begin
   CheckConnection;
@@ -450,7 +460,12 @@ begin
   if (Other = 0) or (Length(Words) < 2) then
     SendJSON(AResponse, TJSONArray.Create)
   else
-    SendJSON(AResponse, LoadDms(Me, Other, 0, MaxInt, True, Words, Newest));
+  begin
+    Before := StrToIntDef(ARequest.QueryFields.Values['before'], 0);
+    if Before <= 0 then
+      Before := MaxInt;
+    SendJSON(AResponse, LoadDms(Me, Other, 0, Before, True, Words, Newest));
+  end;
 end;
 
 { POST /api/dm/react  id, r (an emoji): Me's reaction r on the message put

@@ -236,9 +236,9 @@ begin
     else
     begin
       // operators of more than one character stay whole
-      if (I + 1 < N) and (Copy(S, I, 3) = '!~*') then
+      if (I + 1 < N) and ((Copy(S, I, 3) = '!~*') or (Copy(S, I, 3) = '->>')) then
       begin
-        Add(tkSymbol, '!~*');
+        Add(tkSymbol, Copy(S, I, 3));
         Inc(I, 3);
       end
       else if (I < N) and ((C + S[I + 1] = '<=') or (C + S[I + 1] = '>=') or (C + S[I + 1] = '<>') or (C + S[I + 1] = '!=') or (C + S[I + 1] = '||') or

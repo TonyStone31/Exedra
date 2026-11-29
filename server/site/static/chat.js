@@ -2178,41 +2178,47 @@ rtl.module("chat_panels",["System","JS","Web","chat_shared"],function () {
     var Input = null;
     var Timer = 0;
     var Asked = 0;
-    function AddHit(M) {
+    function AddHit(M, Q) {
       var Node = null;
       var Header = null;
       Node = pas.chat_messages.RenderMessage(M,true);
       Node.classList.add("result");
       Header = Node.querySelector("header");
       if (Boolean(Header)) Header.appendChild(pas.chat_shared.El("span","where","#" + M.room));
+      $impl.MarkFoundFiles(Node,Q);
       $impl.OpensMessage(Node,M);
       Results.appendChild(Node);
     };
-    async function Run() {
-      var Q = "";
-      var Turn = 0;
+    async function Show(Q, Before, Turn) {
       var I = 0;
       var List = null;
-      $impl.AllWords = Input.value.trim();
-      Q = $impl.AllWords;
-      Asked += 1;
-      Turn = Asked;
-      if (Q.length < 2) {
-        Results.replaceChildren();
-        return;
-      };
+      var Ask = "";
+      Ask = "/api/search?q=" + pas.chat_shared.Enc(Q);
+      if (Before > 0) Ask = Ask + "&before=" + ("" + Before);
       try {
-        List = await pas.chat_shared.Get("/api/search?q=" + pas.chat_shared.Enc(Q));
+        List = await pas.chat_shared.Get(Ask);
         if ((Turn !== Asked) || !Results.isConnected) return;
-        Results.replaceChildren();
-        if (!Boolean(List.length)) Results.appendChild(pas.chat_shared.El("p","notice",window.t("Nothing found.")));
+        if (Before === 0) Results.replaceChildren();
+        if ((Before === 0) && !Boolean(List.length)) Results.appendChild(pas.chat_shared.El("p","notice",window.t("Nothing found.")));
         for (var $l = 0, $end = List.length - 1; $l <= $end; $l++) {
           I = $l;
-          AddHit(List[I]);
+          AddHit(List[I],Q);
         };
+        if (List.length === 50) $impl.AddOlder(Results,function () {
+          Show(Q,List[List.length - 1].id,Turn);
+        });
       } catch ($e) {
         pas.chat_shared.Failed($e);
       };
+    };
+    function Run() {
+      $impl.AllWords = Input.value.trim();
+      Asked += 1;
+      if ($impl.AllWords.length < 2) {
+        Results.replaceChildren();
+        return;
+      };
+      Show($impl.AllWords,0,Asked);
     };
     pas.chat_shared.S.view = "search";
     pas.chat_shared.S.title = window.t("Search all chats");
@@ -2249,12 +2255,14 @@ rtl.module("chat_panels",["System","JS","Web","chat_shared"],function () {
     var InDm = false;
     var WithName = "";
     var Timer = 0;
-    function AddFound(M, Payload) {
+    var Asked = 0;
+    function AddFound(M, Payload, Q) {
       var Node = null;
       Node = pas.chat_private.RenderDm(M,Payload);
       Node.classList.add("result");
       Node.querySelector(".more").remove();
       Node.menu = null;
+      $impl.MarkFoundFiles(Node,Q);
       Node.addEventListener("click",function (E) {
         var There = null;
         if (Boolean(E.target.closest("a, button"))) return;
@@ -2267,50 +2275,66 @@ rtl.module("chat_panels",["System","JS","Web","chat_shared"],function () {
       });
       Results.appendChild(Node);
     };
-    function AddHit(M) {
+    function AddHit(M, Q) {
       var Node = null;
       Node = pas.chat_messages.RenderMessage(M,true);
       Node.classList.add("result");
+      $impl.MarkFoundFiles(Node,Q);
       $impl.OpensMessage(Node,M);
       Results.appendChild(Node);
     };
-    async function Run() {
-      var Q = "";
-      var Where = "";
+    async function Show(Q, Before, Turn) {
+      var Ask = "";
       var Found = null;
-      var List = null;
       var I = 0;
+      var Full = 0;
+      var Oldest = 0.0;
       var M = null;
+      var Payload = null;
+      var InConversation = false;
+      InConversation = InDm && Only.checked;
+      if (InConversation) {
+        Ask = "/api/dm/search?with=" + pas.chat_shared.Enc(WithName) + "&q=" + pas.chat_shared.Enc(Q);
+        Full = 100;
+      } else {
+        Ask = "/api/search?q=" + pas.chat_shared.Enc(Q);
+        if (Only.checked && !InDm) Ask = Ask + "&room=" + pas.chat_shared.Enc(pas.chat_shared.S.room);
+        Full = 50;
+      };
+      if (Before > 0) Ask = Ask + "&before=" + ("" + Before);
+      try {
+        Found = await pas.chat_shared.Get(Ask);
+        if (Turn !== Asked) return;
+        if (InConversation) Found.reverse();
+        if (Before === 0) Results.replaceChildren();
+        if ((Before === 0) && !Boolean(Found.length)) Results.appendChild(pas.chat_shared.El("p","notice",window.t("Nothing found.")));
+        Oldest = 0;
+        for (var $l = 0, $end = Found.length - 1; $l <= $end; $l++) {
+          I = $l;
+          M = Found[I];
+          Oldest = rtl.getNumber(M["id"]);
+          if (InConversation) {
+            Payload = await pas.chat_private.OpenSealed(M);
+            if (Turn !== Asked) return;
+            AddFound(M,Payload,Q);
+          } else AddHit(M,Q);
+        };
+        if (Found.length === Full) $impl.AddOlder(Results,function () {
+          Show(Q,Oldest,Turn);
+        });
+      } catch ($e) {
+        pas.chat_shared.Failed($e);
+      };
+    };
+    function Run() {
+      var Q = "";
       Q = Input.value.trim();
+      Asked += 1;
       if (Q.length < 2) {
         Results.replaceChildren();
         return;
       };
-      try {
-        if (InDm && Only.checked) {
-          Found = await pas.chat_shared.Get("/api/dm/search?with=" + pas.chat_shared.Enc(WithName) + "&q=" + pas.chat_shared.Enc(Q));
-          Results.replaceChildren();
-          if (!Boolean(Found.length)) Results.appendChild(pas.chat_shared.El("p","notice",window.t("Nothing found.")));
-          Found.reverse();
-          for (var $l = 0, $end = Found.length - 1; $l <= $end; $l++) {
-            I = $l;
-            M = Found[I];
-            AddFound(M,await pas.chat_private.OpenSealed(M));
-          };
-          return;
-        };
-        Where = "";
-        if (Only.checked && !InDm) Where = "&room=" + pas.chat_shared.Enc(pas.chat_shared.S.room);
-        List = await pas.chat_shared.Get("/api/search?q=" + pas.chat_shared.Enc(Q) + Where);
-        Results.replaceChildren();
-        if (!Boolean(List.length)) Results.appendChild(pas.chat_shared.El("p","notice",window.t("Nothing found.")));
-        for (var $l1 = 0, $end1 = List.length - 1; $l1 <= $end1; $l1++) {
-          I = $l1;
-          AddHit(List[I]);
-        };
-      } catch ($e) {
-        pas.chat_shared.Failed($e);
-      };
+      Show(Q,0,Asked);
     };
     Box = pas.chat_shared.OpenPanel(window.t("Search"),"search");
     Input = pas.chat_shared.El("input",undefined,undefined);
@@ -2330,6 +2354,7 @@ rtl.module("chat_panels",["System","JS","Web","chat_shared"],function () {
     if (InDm && pas.chat_shared.S.dmLocked) Box.insertBefore(pas.chat_shared.El("p","notice",window.t("Locked messages are not searched: the server cannot read them.")),Results);
     Input.focus();
     Timer = 0;
+    Asked = 0;
     Input.addEventListener("input",function (E) {
       window.clearTimeout(Timer);
       Timer = window.setTimeout(function () {
@@ -2364,6 +2389,43 @@ rtl.module("chat_panels",["System","JS","Web","chat_shared"],function () {
         Result = "small away"}
        else Result = "small";
       return Result;
+    };
+    $impl.StartsWords = function (Text, Words) {
+      var Result = false;
+      var List = null;
+      var I = 0;
+      var W = "";
+      var Pattern = "";
+      List = Words.split(new RegExp("\\s+"));
+      Result = false;
+      for (var $l = 0, $end = List.length - 1; $l <= $end; $l++) {
+        I = $l;
+        W = "" + List[I];
+        if (W === "") continue;
+        Pattern = W.replace(new RegExp("[.*+?^${}()|[\\]\\\\]","g"),"\\$&");
+        if ((new RegExp("^[\\p{L}\\p{N}]","u")).test(W)) Pattern = "(^|[^\\p{L}\\p{N}])" + Pattern;
+        if (!(new RegExp(Pattern,"iu")).test(Text)) return false;
+        Result = true;
+      };
+      return Result;
+    };
+    $impl.MarkFoundFiles = function (Node, Words) {
+      var Names = null;
+      var I = 0;
+      Names = Node.querySelectorAll(".fname");
+      for (var $l = 0, $end = Names.length - 1; $l <= $end; $l++) {
+        I = $l;
+        if ($impl.StartsWords(Names.item(I).textContent,Words)) Names.item(I).classList.add("found");
+      };
+    };
+    $impl.AddOlder = function (Results, Load) {
+      var More = null;
+      More = pas.chat_shared.El("button","small-link older",window.t("Show more"));
+      More.addEventListener("click",function (E) {
+        More.remove();
+        Load();
+      });
+      Results.appendChild(More);
     };
     $impl.OpensMessage = function (Node, M) {
       Node.addEventListener("click",function (E) {

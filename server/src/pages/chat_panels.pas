@@ -35,6 +35,8 @@ type
     roles: JSValue;
   end;
 
+  TLoadOlder = reference to procedure;
+
 function ParseJson(Text: JSValue): JSValue; external name 'JSON.parse';
 
 var
@@ -300,6 +302,51 @@ begin
     end));
 end;
 
+// Whether every word of a search starts a word in Text, as the server finds them.
+function StartsWords(const Text, Words: string): boolean;
+var
+  List: TJSArray;
+  I: NativeInt;
+  W, Pattern: string;
+begin
+  List := TJSArray(JSValue(TJSString(Words).split(TJSRegexp.new('\s+'))));
+  Result := False;
+  for I := 0 to List.length - 1 do
+  begin
+    W := String(List[I]);
+    if W = '' then Continue;
+    Pattern := String(TJSString(W).replace(TJSRegexp.new('[.*+?^${}()|[\]\\]', 'g'), '\$&'));
+    if TJSRegexp.new('^[\p{L}\p{N}]', 'u').test(W) then Pattern := '(^|[^\p{L}\p{N}])' + Pattern;
+    if not TJSRegexp.new(Pattern, 'iu').test(Text) then Exit(False);
+    Result := True;
+  end;
+end;
+
+// A hit found by the name of a file it carries shows which file.
+procedure MarkFoundFiles(Node: TEl; const Words: string);
+var
+  Names: TJSNodeList;
+  I: NativeInt;
+begin
+  Names := Node.querySelectorAll('.fname');
+  for I := 0 to Names.length - 1 do
+    if StartsWords(String(Names.item(I).textContent), Words) then TEl(Names.item(I)).classList.add('found');
+end;
+
+// Under a full page of hits, a button that asks for the ones before them.
+procedure AddOlder(Results: TEl; Load: TLoadOlder);
+var
+  More: TEl;
+begin
+  More := El('button', 'small-link older', T('Show more'));
+  More.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent)
+    begin
+      More.remove;
+      Load();
+    end));
+  Results.appendChild(More);
+end;
+
 // A hit of a search opens its message, but for a click on a link or a button in it.
 procedure OpensMessage(Node: TEl; M: TMsg);
 begin
@@ -317,7 +364,7 @@ var
   Input: TJSHTMLInputElement;
   Timer, Asked: NativeInt;
 
-  procedure AddHit(M: TMsg);
+  procedure AddHit(M: TMsg; const Q: string);
   var
     Node, Header: TEl;
   begin
@@ -326,34 +373,46 @@ var
     // which channel it was said in
     Header := TEl(Node.querySelector('header'));
     if Truthy(Header) then Header.appendChild(El('span', 'where', '#' + M.room));
+    MarkFoundFiles(Node, Q);
     OpensMessage(Node, M);
     Results.appendChild(Node);
   end;
 
-  procedure Run; async;
+  // The hits before message Before (0: the newest), under those shown.
+  procedure Show(const Q: string; Before: double; Turn: NativeInt); async;
   var
-    Q: string;
-    Turn, I: NativeInt;
+    I: NativeInt;
     List: TJSArray;
+    Ask: string;
+  begin
+    Ask := '/api/search?q=' + Enc(Q);
+    if Before > 0 then Ask := Ask + '&before=' + String(JSValue(Before));
+    try
+      List := await(TJSArray, Get(Ask));
+      if (Turn <> Asked) or not Results.isConnected then Exit;
+      if Before = 0 then Results.replaceChildren;
+      if (Before = 0) and not Truthy(List.length) then Results.appendChild(El('p', 'notice', T('Nothing found.')));
+      for I := 0 to List.length - 1 do AddHit(TMsg(List[I]), Q);
+      if List.length = 50 then
+        AddOlder(Results, procedure
+          begin
+            Show(Q, TMsg(List[List.length - 1]).id, Turn);
+          end);
+    except
+      Failed(JSExceptValue);
+    end;
+  end;
+
+  procedure Run;
   begin
     AllWords := TJSString(Input.value).trim;
-    Q := AllWords;
     Inc(Asked);
-    Turn := Asked;
-    if TJSString(Q).length < 2 then
+    if TJSString(AllWords).length < 2 then
     begin
       Results.replaceChildren;
       Exit;
     end;
-    try
-      List := await(TJSArray, Get('/api/search?q=' + Enc(Q)));
-      if (Turn <> Asked) or not Results.isConnected then Exit;
-      Results.replaceChildren;
-      if not Truthy(List.length) then Results.appendChild(El('p', 'notice', T('Nothing found.')));
-      for I := 0 to List.length - 1 do AddHit(TMsg(List[I]));
-    except
-      Failed(JSExceptValue);
-    end;
+    Show(AllWords, 0, Asked);
   end;
 
 begin
@@ -390,9 +449,9 @@ var
   Input, Only: TJSHTMLInputElement;
   InDm: boolean;
   WithName: string;
-  Timer: NativeInt;
+  Timer, Asked: NativeInt;
 
-  procedure AddFound(M, Payload: TJSObject);
+  procedure AddFound(M, Payload: TJSObject; const Q: string);
   var
     Node: TEl;
   begin
@@ -400,6 +459,7 @@ var
     Node.classList.add('result');
     Node.querySelector('.more').remove;
     Node.menu := nil;
+    MarkFoundFiles(Node, Q);
     Node.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent)
       var
         There: TEl;
@@ -416,52 +476,82 @@ var
     Results.appendChild(Node);
   end;
 
-  procedure AddHit(M: TMsg);
+  procedure AddHit(M: TMsg; const Q: string);
   var
     Node: TEl;
   begin
     Node := RenderMessage(M, True);
     Node.classList.add('result');
+    MarkFoundFiles(Node, Q);
     OpensMessage(Node, M);
     Results.appendChild(Node);
   end;
 
-  procedure Run; async;
+  // The hits before message Before (0: the newest), under those shown:
+  // the conversation's come oldest first, 100 at a time; a channel's newest first, 50.
+  procedure Show(const Q: string; Before: double; Turn: NativeInt); async;
   var
-    Q, Where: string;
-    Found, List: TJSArray;
-    I: NativeInt;
-    M: TJSObject;
+    Ask: string;
+    Found: TJSArray;
+    I, Full: NativeInt;
+    Oldest: double;
+    M, Payload: TJSObject;
+    InConversation: boolean;
+  begin
+    InConversation := InDm and Only.checked;
+    if InConversation then
+    begin
+      Ask := '/api/dm/search?with=' + Enc(WithName) + '&q=' + Enc(Q);
+      Full := 100;
+    end
+    else
+    begin
+      Ask := '/api/search?q=' + Enc(Q);
+      if Only.checked and not InDm then Ask := Ask + '&room=' + Enc(S.room);
+      Full := 50;
+    end;
+    if Before > 0 then Ask := Ask + '&before=' + String(JSValue(Before));
+    try
+      Found := await(TJSArray, Get(Ask));
+      if Turn <> Asked then Exit;
+      if InConversation then Found.reverse;
+      if Before = 0 then Results.replaceChildren;
+      if (Before = 0) and not Truthy(Found.length) then Results.appendChild(El('p', 'notice', T('Nothing found.')));
+      Oldest := 0;
+      for I := 0 to Found.length - 1 do
+      begin
+        M := TJSObject(Found[I]);
+        Oldest := double(M['id']);
+        if InConversation then
+        begin
+          Payload := await(OpenSealed(M));
+          if Turn <> Asked then Exit;
+          AddFound(M, Payload, Q);
+        end
+        else AddHit(TMsg(M), Q);
+      end;
+      if Found.length = Full then
+        AddOlder(Results, procedure
+          begin
+            Show(Q, Oldest, Turn);
+          end);
+    except
+      Failed(JSExceptValue);
+    end;
+  end;
+
+  procedure Run;
+  var
+    Q: string;
   begin
     Q := TJSString(Input.value).trim;
+    Inc(Asked);
     if TJSString(Q).length < 2 then
     begin
       Results.replaceChildren;
       Exit;
     end;
-    try
-      if InDm and Only.checked then
-      begin
-        Found := await(TJSArray, Get('/api/dm/search?with=' + Enc(WithName) + '&q=' + Enc(Q)));
-        Results.replaceChildren;
-        if not Truthy(Found.length) then Results.appendChild(El('p', 'notice', T('Nothing found.')));
-        Found.reverse;
-        for I := 0 to Found.length - 1 do
-        begin
-          M := TJSObject(Found[I]);
-          AddFound(M, await(OpenSealed(M)));
-        end;
-        Exit;
-      end;
-      Where := '';
-      if Only.checked and not InDm then Where := '&room=' + Enc(S.room);
-      List := await(TJSArray, Get('/api/search?q=' + Enc(Q) + Where));
-      Results.replaceChildren;
-      if not Truthy(List.length) then Results.appendChild(El('p', 'notice', T('Nothing found.')));
-      for I := 0 to List.length - 1 do AddHit(TMsg(List[I]));
-    except
-      Failed(JSExceptValue);
-    end;
+    Show(Q, 0, Asked);
   end;
 
 begin
@@ -484,6 +574,7 @@ begin
     Box.insertBefore(El('p', 'notice', T('Locked messages are not searched: the server cannot read them.')), Results);
   Input.focus;
   Timer := 0;
+  Asked := 0;
   Input.addEventListener('input', TJSRawEventHandler(procedure(E: TJSEvent)
     begin
       window.clearTimeout(Timer);

@@ -105,7 +105,7 @@ when a newer `rev` arrives. `read` marks the channel read up to a message id.
 | `GET /api/messages?room=&before=` | 50 messages, newest first, before an id |
 | `GET /api/thread?id=` | a message and its replies |
 | `GET /api/pins?room=` | |
-| `GET /api/search?q=&room=` | words of three letters or more, anywhere the member may read |
+| `GET /api/search?q=&room=&before=` | words of three letters or more, anywhere the member may read, in the text or in a file's name; the newest 50, or the 50 before message `before` |
 | `POST /api/post` | room, parent (a thread), body, files, re (the id of a message this one answers). Answers id, info (text for this member only), go (a page to open, after /join) |
 | `POST /api/edit` | id, body |
 | `POST /api/delete` | id |
@@ -217,7 +217,7 @@ server without these fields, use the displayed names.
 | `POST /api/dm/edit` | id, data, and iv when the conversation is locked: one of the member's own messages, written again; both members get the ring `{"t":"dm","from":name,"edited":id}` |
 | `POST /api/dm/react` | id, r (an emoji, as for `/api/react`): puts the member's reaction on the message, or takes it off; either side may, locked or not; both get the `edited` ring |
 | `GET /api/dm/reacted?id=&r=` | who put the emoji r on the message, `names` and `more` as `/api/reacted` gives them; for the two members of the conversation |
-| `GET /api/dm/search?with=&q=` | the unlocked messages of the conversation that hold the words, the newest 100; locked messages are never searched |
+| `GET /api/dm/search?with=&q=&before=` | the unlocked messages of the conversation that hold the words where a word starts, in the text or in a file's name: the newest 100, or the 100 before message `before`; locked messages are never searched |
 | `POST /api/beam`, `GET /api/beam`, `POST /api/beam/answer`, `GET /api/ice` | a file sent browser to browser over WebRTC |
 
 Each message of `GET /api/dm` carries `reactions` (a list of `r`, `n` and

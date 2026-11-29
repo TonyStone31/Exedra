@@ -42,6 +42,11 @@ function AddMessage(const Room: TRoom; Parent, UserId: integer; const Author, Bo
 function LoadMessages(const Where: string; const Values: array of variant; const Me: TMember): TJSONArray;
 { The week's messages with the most reactions. }
 function BestOfWeek(const Me: TMember): TJSONArray;
+{ The words of a search, each a pattern for SqlRegexp that finds it only
+  where a word starts: rst finds notes.rst, not first.  Eight at most. }
+function WordStartPatterns(const Words: string): TStringArray;
+{ Column holds every pattern, given in parameters named Prefix0, Prefix1... }
+function AllWordStarts(const Column, Prefix: string; Count: integer): string;
 function CommandResult(const Post, Info: string; const Go: string = ''): TCommandResult;
 function Say(const Me: TMember; Room: TRoom; Parent: integer; Body: string; const Files: string; out Info, Go: string; out Status: integer; Re: integer = 0): integer;
 
@@ -415,7 +420,7 @@ end;
 
 { The words of a search in the full-text index's boolean form: each word
   must be there, and may be the start of a longer one.  Characters the
-  index gives a meaning to are left out. }
+  index gives a meaning to split a word, as the index splits the text. }
 function SearchWords(const Words: string): string;
 var
   W, Clean: string;
@@ -425,57 +430,131 @@ begin
   for W in Words.Split([' ', #9, #10, #13], TStringSplitOptions.ExcludeEmpty) do
   begin
     Clean := '';
-    for C in W do
+    for C in W + ' ' do
       if (C in ['A'..'Z', 'a'..'z', '0'..'9', '_']) or (Ord(C) >= 128) then
-        Clean := Clean + C;
-    if Length(Clean) >= 3 then
-      Result := Result + ' +' + Clean + '*';
+        Clean := Clean + C
+      else
+      begin
+        if Length(Clean) >= 3 then
+          Result := Result + ' +' + Clean + '*';
+        Clean := '';
+      end;
   end;
   Result := Trim(Result);
 end;
 
-{ The messages that hold the words, newest first, among those Me may read:
-  everywhere, or in one room when Slug names it.  Words of three letters or
-  more use the full-text index; shorter ones are only looked for inside
-  one room. }
-function FoundMessages(const Me: TMember; const Text, Slug: string; Offset, Limit: integer): TJSONArray;
+function WordStartPatterns(const Words: string): TStringArray;
+var
+  W, Pattern: string;
+  C: char;
+begin
+  Result := nil;
+  for W in Words.Split([' ', #9, #10, #13], TStringSplitOptions.ExcludeEmpty) do
+  begin
+    if Length(Result) = 8 then
+      Break;
+    // a word that begins with a letter or a digit finds one that begins with it
+    Pattern := '(?i)';
+    if (W[1] in ['A'..'Z', 'a'..'z', '0'..'9']) or (Ord(W[1]) >= 128) then
+      Pattern := Pattern + '(^|[^[:alnum:]])';
+    for C in W do
+      if (C in ['A'..'Z', 'a'..'z', '0'..'9']) or (Ord(C) >= 128) then
+        Pattern := Pattern + C
+      else
+        Pattern := Pattern + '\' + C;
+    SetLength(Result, Length(Result) + 1);
+    Result[High(Result)] := Pattern;
+  end;
+end;
+
+function AllWordStarts(const Column, Prefix: string; Count: integer): string;
+var
+  I: integer;
+begin
+  if Count = 0 then
+    Exit('1 = 0');
+  Result := '';
+  for I := 0 to Count - 1 do
+  begin
+    if I > 0 then
+      Result := Result + ' AND ';
+    Result := Result + SqlRegexp(Column, ':' + Prefix + IntToStr(I));
+  end;
+  Result := '(' + Result + ')';
+end;
+
+{ The messages that hold the words, or have a file whose name holds them,
+  newest first and older than Before when it is not 0, among those Me may
+  read: everywhere, or in one room when Slug names it.  Words of three
+  letters or more use the full-text index; shorter ones are only looked
+  for inside one room. }
+function FoundMessages(const Me: TMember; const Text, Slug: string; Offset, Limit: integer; Before: integer = 0): TJSONArray;
 var
   Room: TRoom;
-  Words, Indexed, Where, Paging: string;
+  Words, Indexed, Where: string;
+  Patterns: TStringArray;
+  Values: array of variant;
+  I: integer;
+
+  procedure Give(const V: variant);
+  begin
+    SetLength(Values, Length(Values) + 1);
+    Values[High(Values)] := V;
+  end;
+
 begin
   Words := Trim(Text);
   Indexed := SearchWords(Words);
+  Patterns := WordStartPatterns(Words);
   Room := FindRoom(Slug);
-  Paging := ' ORDER BY m.id DESC LIMIT ' + IntToStr(Limit) + ' OFFSET ' + IntToStr(Offset);
-  if (Length(Words) < 2) or ((Slug <> '') and not CanRead(Me, Room)) then
-    Result := TJSONArray.Create
-  else if Slug <> '' then
+  // everywhere: only for who may read channels at all, and only by the index
+  if (Length(Words) < 2) or ((Slug <> '') and not CanRead(Me, Room)) or ((Slug = '') and ((Indexed = '') or not Can(Me, 'view-room'))) then
+    Exit(TJSONArray.Create);
+  Values := nil;
+  if Indexed <> '' then
   begin
-    if Indexed <> '' then
-      Where := 'WHERE m.room_id = :r AND m.deleted = 0 AND ' + SqlMatch('m.body', ':q', True)
-    else
-    begin
-      Where := 'WHERE m.room_id = :r AND m.deleted = 0 AND m.body LIKE :q';
-      Indexed := '%' + Words + '%';
-    end;
-    Result := LoadMessages(Where + Paging, [Room.Id, Indexed], Me);
+    Where := SqlMatch('m.body', ':q', True);
+    Give(Indexed);
   end
-  // everywhere: only for who may read channels at all, and a banned member
-  // finds nothing in the private ones they were in
-  else if (Indexed = '') or not Can(Me, 'view-room') then
-    Result := TJSONArray.Create
-  else if Me.Banned then
-    Result := LoadMessages('WHERE ' + SqlMatch('m.body', ':q', True) + ' AND m.deleted = 0 AND r.private = 0' + Paging, [Indexed], Me)
   else
-    Result := LoadMessages('WHERE ' + SqlMatch('m.body', ':q', True) + ' AND m.deleted = 0' +
-      ' AND (r.private = 0 OR r.id IN (SELECT room_id FROM follows WHERE user_id = :u))' + Paging, [Indexed, Me.Id], Me);
+  begin
+    Where := AllWordStarts('m.body', 't', Length(Patterns));
+    for I := 0 to High(Patterns) do
+      Give(Patterns[I]);
+  end;
+  // or in a file's name: the conditions on the message say who may see it
+  Where := 'WHERE (' + Where + ' OR m.id IN (SELECT f.message_id FROM files f WHERE f.purpose = ''message'' AND ' +
+    AllWordStarts('f.name', 'f', Length(Patterns)) + ')) AND m.deleted = 0';
+  for I := 0 to High(Patterns) do
+    Give(Patterns[I]);
+  if Before > 0 then
+  begin
+    Where := Where + ' AND m.id < :b';
+    Give(Before);
+  end;
+  if Slug <> '' then
+  begin
+    Where := Where + ' AND m.room_id = :r';
+    Give(Room.Id);
+  end
+  // a banned member finds nothing in the private ones they were in
+  else if Me.Banned then
+    Where := Where + ' AND r.private = 0'
+  else
+  begin
+    Where := Where + ' AND (r.private = 0 OR r.id IN (SELECT room_id FROM follows WHERE user_id = :u))';
+    Give(Me.Id);
+  end;
+  Result := LoadMessages(Where + ' ORDER BY m.id DESC LIMIT ' + IntToStr(Limit) + ' OFFSET ' + IntToStr(Offset), Values, Me);
 end;
 
-{ GET /api/search?q=&room=  words anywhere the member may read, or in one room. }
+{ GET /api/search?q=&room=&before=id  words anywhere the member may read, or
+  in one room: the newest 50, or the 50 before the message before. }
 procedure Search(ARequest: TRequest; AResponse: TResponse);
 begin
   CheckConnection;
-  SendJSON(AResponse, FoundMessages(CurrentMember(ARequest), ARequest.QueryFields.Values['q'], ARequest.QueryFields.Values['room'], 0, 50));
+  SendJSON(AResponse, FoundMessages(CurrentMember(ARequest), ARequest.QueryFields.Values['q'], ARequest.QueryFields.Values['room'], 0, 50,
+    StrToIntDef(ARequest.QueryFields.Values['before'], 0)));
 end;
 
 { The chat in the site's search: messages in the channels Me may read, each

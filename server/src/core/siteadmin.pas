@@ -275,7 +275,7 @@ begin
   Values[High(Values)] := Page * 50;
   Ids := '';
   with Query('SELECT name, roles, banned, posts, ' + IsoTime('created') + ', ' + IsoTime('last_seen') + ', id, closed, ' + IsoTime('closed_at') +
-      ', closed_reason, (SELECT c.name FROM users c WHERE c.id = users.closed_by) FROM users ' + Where + ' ORDER BY ' + Order + ' LIMIT 50 OFFSET :o', Values) do
+      ', closed_reason, (SELECT c.name FROM users c WHERE c.id = users.closed_by) AS closer FROM users ' + Where + ' ORDER BY ' + Order + ' LIMIT 50 OFFSET :o', Values) do
   try
     while not EOF do
     begin
