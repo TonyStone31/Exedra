@@ -462,7 +462,8 @@ begin
     'csharp', 'C#', 'java', 'Java', 'kotlin', 'Kotlin', 'swift', 'Swift', 'rust', 'Rust', 'zig', 'Zig', 'd', 'D',
     'python', 'Python', 'ruby', 'Ruby', 'lua', 'Lua', 'php', 'PHP', 'perl', 'Perl', 'basic', 'BASIC', 'diff', 'Diff',
     'makefile', 'Makefile', 'asm', 'Assembly', 'batch', 'Batch', 'powershell', 'PowerShell',
-    'dockerfile', 'Dockerfile', 'fortran', 'Fortran', 'ada', 'Ada', 'barye', 'Barye', 'markdown', 'Markdown',
+    'dockerfile', 'Dockerfile', 'fortran', 'Fortran', 'ada', 'Ada', 'v', 'V', 'forth', 'Forth', 'just', 'just', 'justfile', 'just',
+    'testscript', 'testscript', 'barye', 'Barye', 'markdown', 'Markdown',
     'md', 'Markdown', 'rst', 'reStructuredText', 'restructuredtext', 'reStructuredText']);
 
   document.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent)

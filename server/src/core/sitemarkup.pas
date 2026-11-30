@@ -74,9 +74,9 @@ begin
   Result := LowerCase(Lang);
   if Result = '' then
     Result := Setting('code_language', 'pascal')
-  else if AnsiMatchText(Result, ['pas', 'pp', 'lpr', 'dpr', 'fpc', 'lazarus', 'freepascal', 'delphi', 'objectpascal']) then
+  else if AnsiMatchText(Result, ['pas', 'pp', 'lpr', 'dpr', 'inc', 'fpc', 'lazarus', 'freepascal', 'delphi', 'objectpascal', 'object-pascal', 'objpas']) then
     Result := 'pascal'
-  else if AnsiMatchText(Result, ['sh', 'shell', 'console', 'zsh']) then
+  else if AnsiMatchText(Result, ['sh', 'shell', 'console', 'zsh', 'ksh', 'mksh', 'dash']) then
     Result := 'bash'
   else if AnsiMatchText(Result, ['js', 'jsx', 'mjs']) then
     Result := 'javascript'

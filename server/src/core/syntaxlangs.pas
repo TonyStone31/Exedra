@@ -132,6 +132,26 @@ type
     class function Describe: TLanguageDescription; override;
   end;
 
+  TVSyntaxHighlighter = class(TTableSyntaxHighlighter)
+  protected
+    class function Describe: TLanguageDescription; override;
+  end;
+
+  TForthSyntaxHighlighter = class(TTableSyntaxHighlighter)
+  protected
+    class function Describe: TLanguageDescription; override;
+  end;
+
+  TJustSyntaxHighlighter = class(TTableSyntaxHighlighter)
+  protected
+    class function Describe: TLanguageDescription; override;
+  end;
+
+  TTestscriptSyntaxHighlighter = class(TTableSyntaxHighlighter)
+  protected
+    class function Describe: TLanguageDescription; override;
+  end;
+
   TPythonSyntaxHighlighter = class(TByteSyntaxHighlighter)
   protected
     class function GetLanguages: TStringDynArray; override;
@@ -588,6 +608,70 @@ begin
   Result.Numbers.TrailingBase := True;
 end;
 
+class function TVSyntaxHighlighter.Describe: TLanguageDescription;
+begin
+  Result := Language('v vlang',
+    'as asm assert atomic break const continue defer else enum fn for go goto if import in interface is isreftype lock match module mut or pub return rlock select shared sizeof spawn static struct type typeof union unsafe volatile __global __offsetof', 'any bool byte f32 f64 i8 i16 i32 i64 int isize rune string u8 u16 u32 u64 usize voidptr true false none');
+  LineComment(Result, '//');
+  BlockComment(Result, '/*', '*/', True);
+  StringForm(Result, 'r''', '''', #0, False, False, shRawString);
+  StringForm(Result, 'r"', '"', #0, False, False, shRawString);
+  StringForm(Result, 'c''', '''');
+  StringForm(Result, 'c"', '"');
+  StringForm(Result, '''', '''', '\', True);
+  StringForm(Result, '"', '"', '\', True);
+  StringForm(Result, '`', '`', '\', False, False, shCharacters);
+  Result.Attribute := '@';
+  Result.Numbers.Hex := True;
+  Result.Numbers.Binary := True;
+  Result.Numbers.Octal := True;
+  Result.Numbers.Separators := True;
+end;
+
+{ Forth words are mostly punctuation, so only the named ones are colored.
+  A comment or string opener is a word of its own, followed by a space. }
+class function TForthSyntaxHighlighter.Describe: TLanguageDescription;
+begin
+  Result := Language('forth fs 4th fth',
+    'abort again allot begin case constant create defer do does endcase endof else exit forget if immediate is leave literal loop marker of postpone recurse repeat then to until unloop value variable while',
+    'and abs base cell cells char chars count cr decimal depth drop dup emit evaluate execute fill find here hex i invert j key lshift max min mod move negate nip or over pick roll rot rshift space spaces swap tuck type words xor');
+  Result.CaseSensitive := False;
+  LineComment(Result, '\ ');
+  BlockComment(Result, '( ', ')');
+  StringForm(Result, '." ', '"', #0);
+  StringForm(Result, 's" ', '"', #0);
+  StringForm(Result, 'S" ', '"', #0);
+  StringForm(Result, 'c" ', '"', #0);
+  StringForm(Result, 'C" ', '"', #0);
+  StringForm(Result, '.( ', ')', #0);
+  Result.IdentifierRest := Result.IdentifierRest + ['-', '?', '!', '@', '>', '<'];
+  Result.Numbers.Exponent := False;
+end;
+
+class function TJustSyntaxHighlighter.Describe: TLanguageDescription;
+begin
+  Result := Language('just justfile', 'alias else export if import mod set unexport', 'true false');
+  LineComment(Result, '#');
+  StringForm(Result, '"""', '"""', '\', True);
+  StringForm(Result, '''''''', '''''''', #0, True, False, shRawString);
+  StringForm(Result, '"', '"');
+  StringForm(Result, '''', '''', #0, False, False, shRawString);
+  StringForm(Result, '`', '`', #0);
+  Result.Attribute := '@';
+  Result.IdentifierRest := Result.IdentifierRest + ['-'];
+end;
+
+{ build2 testscript: commands with redirects, and a few flow words. }
+class function TTestscriptSyntaxHighlighter.Describe: TLanguageDescription;
+begin
+  Result := Language('testscript build2', 'elif elifn else end exit for if ifn set while', 'cat cp diff echo env false mkdir mv rm rmdir sed sleep test touch true');
+  LineComment(Result, '#');
+  StringForm(Result, '"', '"');
+  StringForm(Result, '''', '''', #0, False, False, shRawString);
+  Result.IdentifierStart := Result.IdentifierStart + ['$'];
+  Result.IdentifierRest := Result.IdentifierRest + ['-', '.'];
+end;
+
 class function TPythonSyntaxHighlighter.GetLanguages: TStringDynArray;
 begin
   Result := ['python', 'py'];
@@ -699,7 +783,7 @@ end;
 
 class function TXmlSyntaxHighlighter.GetLanguages: TStringDynArray;
 begin
-  Result := ['xml', 'svg', 'xsd', 'lpi', 'lpk', 'lps'];
+  Result := ['xml', 'svg', 'xsd', 'lpi', 'lpk', 'lps', 'lpg'];
 end;
 
 procedure TXmlSyntaxHighlighter.DoExecute(const Source: string);
@@ -957,7 +1041,7 @@ end;
 
 class function TMakeSyntaxHighlighter.GetLanguages: TStringDynArray;
 begin
-  Result := ['makefile', 'make'];
+  Result := ['makefile', 'make', 'mk', 'gnumakefile'];
 end;
 
 procedure TMakeSyntaxHighlighter.DoExecute(const Source: string);
@@ -1100,6 +1184,10 @@ initialization
   TAdaSyntaxHighlighter.Register;
   TModulaSyntaxHighlighter.Register;
   TOberonSyntaxHighlighter.Register;
+  TVSyntaxHighlighter.Register;
+  TForthSyntaxHighlighter.Register;
+  TJustSyntaxHighlighter.Register;
+  TTestscriptSyntaxHighlighter.Register;
   TPythonSyntaxHighlighter.Register;
   TXmlSyntaxHighlighter.Register;
   TYamlSyntaxHighlighter.Register;

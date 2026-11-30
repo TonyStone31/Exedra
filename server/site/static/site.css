@@ -77,7 +77,7 @@ button.bad:hover { border-color: var(--red); }
 :where(.grid, .lv-table, .forum-topics) th { text-align: start; font-size: 12px; font-weight: 600; color: var(--dim); }
 :where(.grid, .lv-table, .forum-topics) td { border-bottom: 1px solid var(--line); }
 [hidden] { display: none !important; }
-code, pre, kbd { font-family: "JetBrains Mono", "Fira Code", ui-monospace, Menlo, Consolas, monospace; }
+code, pre, kbd { font-family: "JetBrains Mono", "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-variant-ligatures: none; }
 body.guest .member-only, body.member .guest-only { display: none !important; }
 
 .icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8;
