@@ -718,9 +718,12 @@ function SealedFile(F: TJSObject): TJSNode;
 var
   A: TJSHTMLAnchorElement;
 
+  // the sender named the type: only plain pictures are shown as one
   function Kind: TJSString;
   begin
     if F['type'] then Result := TJSString(F['type']) else Result := TJSString('');
+    if Result.startsWith('image/') and (TJSArray.new('image/png', 'image/jpeg', 'image/gif', 'image/webp').indexOf(Result) < 0) then
+      Result := TJSString('');
   end;
 
   procedure OpenIt(E: TJSEvent); async;

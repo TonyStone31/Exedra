@@ -1096,8 +1096,9 @@ begin
   Id := StrToIntDef(ARequest.ContentFields.Values['id'], 0);
   Author := IntValue('SELECT user_id FROM messages WHERE id = :m', [Id]);
   Room := RoomOfMessage(Id);
-  // one's own, or anyone's in a channel the member can read and moderates
-  if not ((Author = Me.Id) and Can(Me, 'delete-own')) and not (CanRead(Me, Room) and RoomCan(Me, 'delete-any', Room)) then
+  // one's own where the member can still read, as for an edit, or anyone's
+  // in a channel the member can read and moderates
+  if not CanRead(Me, Room) or (not ((Author = Me.Id) and Can(Me, 'delete-own')) and not RoomCan(Me, 'delete-any', Room)) then
   begin
     SendText(AResponse, 403, 'That is not yours to delete.');
     Exit;

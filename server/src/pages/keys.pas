@@ -927,7 +927,10 @@ begin
   Plain := await(Crypto.subtle.decrypt(new(['name', 'AES-GCM', 'iv', Unb64(Meta['iv'])]), Pair.key,
     TJSBufferSource(await(JSValue, Answer.arrayBuffer))));
   Kind := Meta['type'];
-  if not Truthy(Kind) then Kind := 'application/octet-stream';
+  // the sender named the type: only plain pictures open as one, the rest is a download
+  if not Truthy(Kind) or (TJSString(Kind).startsWith('image/') and
+    (TJSArray.new('image/png', 'image/jpeg', 'image/gif', 'image/webp').indexOf(Kind) < 0)) then
+    Kind := 'application/octet-stream';
   Result := TJSBlob.new(ListOf(Plain), TJSBlobInit(new(['type', Kind])));
 end;
 

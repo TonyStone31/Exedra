@@ -634,7 +634,7 @@ begin
     end;
     Result.Objects['topic'].Add('other_posts', OtherPosts(Topic.Id, Topic.FirstPostId));
     // who asked, and a moderator, say which reply solved it
-    Result.Objects['topic'].Add('may_solve', Writable(Me) and not Topic.Hidden and ((Topic.AuthorId = Me.Id) or Moderate(Me)));
+    Result.Objects['topic'].Add('may_solve', Writable(Me) and not Topic.Hidden and ((Topic.AuthorId = Me.Id) and not Topic.Locked or Moderate(Me)));
     if Me.Id > 0 then
     begin
       Result.Objects['topic'].Add('following', Follows(Me.Id, Topic.Id));
@@ -1000,6 +1000,8 @@ begin
   Topic := LockTopic(Me, IntValue('SELECT topic_id FROM forum_posts WHERE id = :p', [Id]));
   if (Topic.AuthorId <> Me.Id) and not Moderate(Me) then
     Refuse(403, 'Only who started the topic says what solved it.');
+  if Topic.Locked and not Moderate(Me) then
+    Refuse(403, 'This topic is closed.');
   if Topic.Hidden or (Id = Topic.FirstPostId) or (IntValue('SELECT COUNT(*) FROM forum_posts WHERE id = :p AND topic_id = :t AND hidden = 0', [Id, Topic.Id]) = 0) then
     Refuse(400, 'That post cannot be the one that solved it.');
   Mark := 0;

@@ -101,7 +101,7 @@ implementation
 uses
   Classes, SysUtils, StrUtils, Variants, fpjson, httproute, fpmimetypes, fptemplate,
   FPImage, FPReadPNG, FPReadJPEG, FPWritePNG, FPImgCanv, FPCanvas,
-  SiteDb, SiteSql, SiteMarkup, SiteLogins, SiteFiles, SiteStatic, SiteAdmin, SiteGuard, SiteWords, SiteParts, SiteBase;
+  SiteDb, SiteSql, SiteMarkup, SiteLogins, SiteFiles, SiteStatic, SiteAdmin, SiteGuard, SiteWords, SiteParts, SiteBase, SiteVersion;
 
 var
   Templates: TStringList;
@@ -300,12 +300,14 @@ begin
   Result := Result + '</select></label> <button>' + E(SiteWord(Language, 'Apply')) + '</button></form>';
 end;
 
-{ The line that names the software, unless the site turned it off. }
+{ The line that names the software and its release, unless the site
+  turned it off. }
 function PoweredBy(const Language: string): string;
 begin
   Result := '';
   if Setting('powered_by', '1') = '1' then
-    Result := '<p class="powered">' + Format(E(SiteWord(Language, 'Powered by %s')), ['<a href="https://github.com/TonyStone31/exedra" rel="noopener">Exedra</a>']) + '</p>';
+    Result := '<p class="powered">' + Format(E(SiteWord(Language, 'Powered by %s')), ['<a href="https://github.com/TonyStone31/exedra" rel="noopener">Exedra</a> ' +
+      E(ExedraVersion)]) + '</p>';
 end;
 
 function FillTemplate(const Name: string; const Values: array of string; const Language: string): string;
@@ -924,7 +926,7 @@ initialization
   RegisterSetting('date_format', 'How dates are shown (m-d-yyyy is 1-30-2020; reader follows each reader''s language)', 'm-d-yyyy',
     'choice:' + DATE_FORMATS, 'Site');
   RegisterSetting('side_links', 'More links under the site''s name, after the modules: Name=address, Name=address (an address starts with / or https://)', '', 'longtext', 'Site');
-  RegisterSetting('powered_by', 'Show "Powered by Exedra" with a link to the project at the foot of the pages', '1', 'yesno', 'Site');
+  RegisterSetting('powered_by', 'Show "Powered by Exedra" and its version, with a link to the project, at the foot of the pages', '1', 'yesno', 'Site');
   // A small server may have no /etc/mime.types.
   MimeTypes.AddType('text/css', 'css');
   MimeTypes.AddType('text/javascript', 'js');

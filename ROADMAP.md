@@ -32,6 +32,7 @@ Where Exedra stands and what comes next. Dates are not promised.
 - Forum: the reply that solved a topic marked by whoever started it, and
   @names and #channels linked in posts.
 - The page scripts written in Pascal and compiled with pas2js (0.2.0).
+- The version beside "Powered by Exedra" at the foot of the pages (0.2.1).
 
 ## Next
 

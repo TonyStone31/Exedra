@@ -878,7 +878,8 @@ begin
     Page := LoadPage(Slug, True);
     if Page.Id = 0 then
       Exit(SiteWord(ReaderLanguage(ARequest), 'There is no page by this name yet.'));
-    if not MayEdit(Me, Page) or not Can(Me, 'wiki-move') then
+    // the main page is the wiki's front door: only those who may lock pages move it
+    if not MayEdit(Me, Page) or not Can(Me, 'wiki-move') or (SameText(Page.Slug, MAIN_PAGE) and not Can(Me, 'wiki-lock')) then
       Exit(SiteWord(ReaderLanguage(ARequest), 'You may not move this page.'));
     OldSlug := Page.Slug;
     if NewSlug = OldSlug then

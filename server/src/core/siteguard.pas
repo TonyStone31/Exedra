@@ -156,7 +156,10 @@ function AdminRoutePermission(const Path: string): string;
 var
   P: string;
 begin
-  P := LowerCase(ExcludeTrailingPathDelimiter(HTTPDecode(Path)));
+  P := HTTPDecode(Path);
+  // what follows a question mark is no part of the route, however it came
+  P := Copy(P, 1, Pos('?', P + '?') - 1);
+  P := LowerCase(ExcludeTrailingPathDelimiter(P));
   Result := AdminRoutes.Values[P];
   // an address under a registered one (a file's name after /file/) asks what its parent asks
   while (Result = '') and (LastDelimiter('/', P) > 1) do
@@ -909,7 +912,7 @@ begin
     Strikes := TJSONArray.Create;
     Result.Add('strikes', Strikes);
     with Query('SELECT kind, COUNT(*), ' + IsoTime('MAX(at)') + ' FROM attempts WHERE ip = :i AND at > ' + SqlMinus(SqlUtcNow, '1', suDay) +
-        ' GROUP BY kind ORDER BY 2 DESC', [Ip]) do
+        ' GROUP BY kind ORDER BY 2 DESC', [AddressGroup(Ip)]) do
     try
       while not EOF do
       begin
@@ -1009,6 +1012,7 @@ initialization
   RegisterSetting('admin_probe_tries', 'Refused admin requests per minute before blocking', '3', 'number', 'Safety');
   RegisterSetting('missing_tries', 'Missing-page strikes per minute before blocking (probe paths count three)', '6', 'number', 'Safety');
   RegisterSetting('password_tries', 'Wrong passwords or tokens per address in 15 minutes before blocking', '10', 'number', 'Safety');
+  RegisterSetting('account_tries', 'Wrong passwords for one account in 15 minutes, from any address, before its sign-in waits', '30', 'number', 'Safety');
   RegisterSetting('signin_tries', 'Sign-in attempts per address per minute, web and IRC together', '10', 'number', 'Safety');
   RegisterSetting('token_tries', 'Token tries per address per minute', '30', 'number', 'Safety');
   RegisterSetting('request_body_kb', 'Largest ordinary request body in KB (restart to apply)', '64', 'number', 'Safety');

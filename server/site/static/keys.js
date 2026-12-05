@@ -258,7 +258,7 @@ rtl.module("KeysPage",["System","JS","Web","weborworker"],function () {
     if (!Answer.ok) throw new Error(await Answer.text());
     Plain = await crypto.subtle.decrypt(pas.JS.New(["name","AES-GCM","iv",$impl.Unb64(Meta["iv"])]),Pair.key,await Answer.arrayBuffer());
     Kind = Meta["type"];
-    if (!Boolean(Kind)) Kind = "application/octet-stream";
+    if (!Boolean(Kind) || (Kind.startsWith("image/") && ((new Array("image/png","image/jpeg","image/gif","image/webp")).indexOf(Kind) < 0))) Kind = "application/octet-stream";
     Result = new Blob(Array.of(Plain),pas.JS.New(["type",Kind]));
     return Result;
   };

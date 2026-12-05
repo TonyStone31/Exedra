@@ -360,7 +360,7 @@ begin
   Result := Copy(Result, 1, Pos('#', Result + '#') - 1);
   // Links that carry a secret (one-time credentials, mail keys, private file
   // tokens) must not become a path in the statistics.
-  for Secret in ['/password/', '/_oauth/', '/verify/', '/mail-off/', '/f/'] do
+  for Secret in ['/password/', '/_oauth/', '/verify/', '/mail-off/', '/forum/mail-off/', '/f/'] do
     if StartsText(Secret, HTTPDecode(Result)) then
       Exit(Secret + '*');
   for I := 1 to Length(Result) do

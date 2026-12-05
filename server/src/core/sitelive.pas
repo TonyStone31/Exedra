@@ -23,6 +23,10 @@ uses
   {$ifdef SOCKETQUEUE} BaseUnix, Sockets, {$endif} Classes, SysUtils, httpdefs, fpwebsocket, fpcustwsserver, wsupgrader, SiteDb,
   SiteUsers, SiteBell, SiteGuard, SiteStats;
 
+const
+  { The longest frame or message a page may send on its live connection. }
+  LiveMessageMax = 256;
+
 type
   TLiveClient = class
     Id: string;
@@ -315,6 +319,9 @@ begin
   Client.Heard := GetTickCount64;
   aConnection.FreeUserData := True;
   aConnection.UserData := Client;
+  // a page only says ping, hidden or shown: nothing longer is taken in
+  aConnection.MaxFramePayloadSize := LiveMessageMax;
+  aConnection.MaxMessagePayloadSize := LiveMessageMax;
   KeepSendsShort(aConnection);
   aConnection.Send('{"t":"hello","id":"' + Client.Id + '"}');
 end;

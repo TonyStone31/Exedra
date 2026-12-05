@@ -12,6 +12,8 @@ interface
 uses
   SysUtils;
 
+{ The account number a provider gave, as the logins table keeps it. }
+function InstanceId(const Name, Id: string): string;
 { The providers set up in the config file, in the order to show them. }
 function Providers: TStringArray;
 function ProviderTitle(const Name: string): string;
@@ -402,6 +404,31 @@ begin
     HTTPEncode(ReturnUrl(ARequest, P.Name)) + '&scope=' + HTTPEncode(P.Scope) + '&state=' + State);
 end;
 
+{ An account number is only unique on its own server: one from a GitLab or
+  Forgejo other than the usual one is kept with a mark of that server, so
+  pointing the site at another server never hands it the old links. }
+function ServerOf(const Name: string): string;
+begin
+  case Name of
+    'gitlab': Result := Setting('gitlab_url', 'https://gitlab.com');
+    'codeberg': Result := Setting('codeberg_url', 'https://codeberg.org');
+    else
+      Result := '';
+  end;
+  Result := LowerCase(ExcludeTrailingPathDelimiter(Result));
+end;
+
+function InstanceId(const Name, Id: string): string;
+var
+  Base: string;
+begin
+  Result := Id;
+  Base := ServerOf(Name);
+  // the links made before are plain numbers from the server noted at start
+  if (Base <> '') and (Base <> Setting(Name + '_linked', Base)) then
+    Result := Copy(Sha256Hex(Base), 1, 12) + ':' + Id;
+end;
+
 { Trades the code for a token, and the token for who it belongs to.  False
   when anything on the way fails; the log says what. }
 function WhoIsIt(ARequest: TRequest; const P: TProvider; out Id, Login: string): boolean;
@@ -440,6 +467,8 @@ begin
         Id := IntToStr(TJSONObject(Answer).Get(P.IdField, int64(0)));
       Login := TJSONObject(Answer).Get(P.LoginField, '');
       Result := (Id <> '') and (Id <> '0');
+      if Result then
+        Id := InstanceId(P.Name, Id);
     except
       on E: Exception do
         Log('Sign-in with ' + P.Title + ': ' + E.Message);
@@ -616,6 +645,10 @@ begin
     end;
   if (Setting('gitlab_url', '') = '') and (Config.ReadString('gitlab', 'url', '') <> '') then
     SaveSetting('gitlab_url', Config.ReadString('gitlab', 'url', ''));
+  // the server the plain account numbers already linked belong to, noted once
+  for Name in ['gitlab', 'codeberg'] do
+    if Setting(Name + '_linked', '') = '' then
+      SaveSetting(Name + '_linked', ServerOf(Name));
 end;
 
 initialization

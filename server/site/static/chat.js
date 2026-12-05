@@ -1251,6 +1251,7 @@ rtl.module("chat_private",["System","JS","Web","chat_shared"],function () {
         if (F["type"]) {
           Result = F["type"]}
          else Result = "";
+        if (Result.startsWith("image/") && ((new Array("image/png","image/jpeg","image/gif","image/webp")).indexOf(Result) < 0)) Result = "";
         return Result;
       };
       async function OpenIt(E) {

@@ -866,8 +866,8 @@ end;
   private messages to this member. }
 procedure TIrcClient.Deliver;
 var
-  Ids, Slug, Payload: string;
-  I, Id: integer;
+  Ids, Slug, Payload, Asked: string;
+  I, Id, Room: integer;
   Item: TJSONData;
 begin
   if Restoring then
@@ -899,6 +899,7 @@ begin
         Rooms.Delete(I);
       end;
   end;
+  Asked := '';
   if Rooms.Count > 0 then
   begin
     Ids := '';
@@ -912,9 +913,22 @@ begin
       begin
         Id := Fields[0].AsInteger;
         LastMessage := Max(LastMessage, Id);
-        if Pos(',' + IntToStr(Id) + ',', ',' + Posted) = 0 then
+        Room := Rooms.IndexOfObject(TObject(PtrInt(Fields[1].AsInteger)));
+        // a room with something new is asked again at once: one taken out of
+        // it a moment ago does not see what follows
+        if (Room >= 0) and (Pos(',' + Fields[1].AsString + ',', ',' + Asked) = 0) then
         begin
-          Slug := Rooms[Rooms.IndexOfObject(TObject(PtrInt(Fields[1].AsInteger)))];
+          Asked := Asked + Fields[1].AsString + ',';
+          if not CanRead(Me, RoomById(Fields[1].AsInteger)) then
+          begin
+            Send(':' + ServerName + ' KICK #' + Rooms[Room] + ' ' + Nick + ' :This channel is no longer open to you');
+            Rooms.Delete(Room);
+            Room := -1;
+          end;
+        end;
+        if (Room >= 0) and (Pos(',' + IntToStr(Id) + ',', ',' + Posted) = 0) then
+        begin
+          Slug := Rooms[Room];
           SendLines(Fields[2].AsString, '#' + Slug, Fields[3].AsString, SiteUrl + '/m/' + IntToStr(Id), not Fields[4].IsNull, 0);
         end;
         Next;
@@ -1020,6 +1034,15 @@ begin
   end;
 end;
 
+{ The names IRC networks give their services: a member called one would
+  look like the service to an IRC user. }
+function ServiceName(const ProposedName: string): string;
+begin
+  Result := '';
+  if AnsiIndexText(ProposedName, ['NickServ', 'ChanServ', 'MemoServ', 'OperServ', 'HostServ', 'BotServ', 'SaslServ', 'Global', 'services']) >= 0 then
+    Result := 'That name is kept for the chat''s own services.';
+end;
+
 procedure StartIrc;
 var
   Port: integer;
@@ -1041,5 +1064,6 @@ end;
 
 
 initialization
+  RegisterNameCheck(@ServiceName);
   RegisterSetting('irc_backlog', 'Messages from before that IRC shows on joining a channel', '15', 'number', 'Chat');
 end.

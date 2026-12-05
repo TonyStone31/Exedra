@@ -11,6 +11,9 @@ interface
 uses Classes;
 
 function CanonicalIp(const Address: string): string;
+{ What tries are counted under: an IPv6 address by its /64 network, which
+  one machine is usually given whole; anything else as it is. }
+function AddressGroup(const Address: string): string;
 { Addresses that had pages once: one who follows a link to them is not
   probing.  Prefix is the start of the path. }
 procedure RegisterOldLink(const Prefix: string);
@@ -73,6 +76,21 @@ begin
   if Mapped and (V6.u6_addr8[10] = 255) and (V6.u6_addr8[11] = 255) then
     Exit(Format('%d.%d.%d.%d', [V6.u6_addr8[12], V6.u6_addr8[13], V6.u6_addr8[14], V6.u6_addr8[15]]));
   Result := LowerCase(HostAddrToStr6(V6));
+end;
+
+function AddressGroup(const Address: string): string;
+var
+  V6: in6_addr;
+  I: integer;
+begin
+  Result := CanonicalIp(Address);
+  if Result = '' then
+    Exit(Address);
+  if (Pos(':', Result) = 0) or not TryStrToHostAddr6(Result, V6) then
+    Exit;
+  for I := 8 to 15 do
+    V6.u6_addr8[I] := 0;
+  Result := LowerCase(HostAddrToStr6(V6)) + '/64';
 end;
 
 var

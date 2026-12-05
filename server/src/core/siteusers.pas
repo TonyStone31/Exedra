@@ -663,13 +663,14 @@ end;
 
 function LookupMember(ARequest: TRequest): TMember;
 var
-  Token: string;
+  Token, Kind: string;
 begin
   Result.Id := 0;
   Result.Name := '';
   Result.Roles := '';
   Result.Banned := False;
   Result.Verified := False;
+  Kind := '';
   Token := TokenOf(ARequest);
   if Token = '' then
     Exit;
@@ -680,7 +681,7 @@ begin
     NoteTry(ClientIp(ARequest), 'bad-token');
     Exit;
   end;
-  with Query('SELECT u.id, u.name, u.roles, u.banned, u.verified FROM sessions s JOIN users u ON u.id = s.user_id' +
+  with Query('SELECT u.id, u.name, u.roles, u.banned, u.verified, s.kind FROM sessions s JOIN users u ON u.id = s.user_id' +
       ' WHERE s.token_hash = :t AND (s.expires IS NULL OR s.expires > NOW()) AND u.closed = 0', [Sha256Hex(Token)]) do
   try
     if not EOF then
@@ -690,9 +691,20 @@ begin
       Result.Roles := Fields[2].AsString;
       Result.Banned := Fields[3].AsInteger = 1;
       Result.Verified := Fields[4].AsInteger > 0;
+      Kind := Fields[5].AsString;
     end;
   finally
     Free;
+  end;
+  // a token works only while its member may still make one
+  if (Result.Id > 0) and (Kind = 'token') and not Can(Result, 'api-tokens') then
+  begin
+    Result.Id := 0;
+    Result.Name := '';
+    Result.Roles := '';
+    Result.Banned := False;
+    Result.Verified := False;
+    Exit;
   end;
   // a token is too long to guess, so a wrong one (revoked, expired) is
   // slowed by its own limit and never counts as guessing a password
@@ -892,12 +904,12 @@ end;
 function TooManyTries(const Ip, Kind: string; Limit, Minutes: integer): boolean;
 begin
   // a limit of 0 set by mistake would refuse everyone, the admin included: at least one try is allowed
-  Result := IntValue('SELECT COUNT(*) FROM attempts WHERE ip = :i AND kind = :k' + ' AND at > ' + SqlAgo(':m', suMinute), [Ip, Kind, Minutes]) >= Max(Limit, 1);
+  Result := IntValue('SELECT COUNT(*) FROM attempts WHERE ip = :i AND kind = :k' + ' AND at > ' + SqlAgo(':m', suMinute), [AddressGroup(Ip), Kind, Minutes]) >= Max(Limit, 1);
 end;
 
 procedure NoteTry(const Ip, Kind: string);
 begin
-  Exec('INSERT INTO attempts (ip, kind) VALUES (:i, :k)', [Ip, Kind]);
+  Exec('INSERT INTO attempts (ip, kind) VALUES (:i, :k)', [AddressGroup(Ip), Kind]);
 end;
 
 procedure StartWebSession(AResponse: TResponse; UserId: integer);
@@ -1223,6 +1235,18 @@ begin
   Result := SameText(ARequest.GetFieldByName('Sec-Fetch-Site'), 'cross-site') or ((Origin <> '') and not SameText(Copy(Origin, Pos('//', Origin) + 2, MaxInt), ARequest.Host));
 end;
 
+{ Wrong passwords for one account, from wherever they come: past the
+  limit its sign-in waits, so spreading tries over addresses gains nothing. }
+function AccountTriesUsed(UserId: integer): boolean;
+begin
+  Result := TooManyTries('member ' + IntToStr(UserId), 'signin', SettingInt('account_tries', 30), 15);
+end;
+
+procedure NoteAccountMiss(UserId: integer);
+begin
+  NoteTry('member ' + IntToStr(UserId), 'signin');
+end;
+
 { POST /api/signin  name, auth [, app].  Answers with the wrapped private
   key, which only the one who knows the password can open.  Not from
   another site's form: that would sign a visitor in as someone else. }
@@ -1249,16 +1273,22 @@ begin
   Id := 0;
   with Query('SELECT id, name, auth_hash, wrapped_key FROM users WHERE name = :n', [ARequest.ContentFields.Values['name']]) do
   try
-    if not EOF and IsHex(Auth, 64) and CheckSecret(Auth, Fields[2].AsString) then
-    begin
+    if not EOF then
       Id := Fields[0].AsInteger;
-      Answer := TJSONObject.Create(['name', Fields[1].AsString, 'wrapped', Fields[3].AsString]);
+    if (Id > 0) and AccountTriesUsed(Id) then
+    begin
+      SendText(AResponse, 429, 'Too many tries. Wait a few minutes.');
+      Exit;
     end;
+    if not EOF and IsHex(Auth, 64) and CheckSecret(Auth, Fields[2].AsString) then
+      Answer := TJSONObject.Create(['name', Fields[1].AsString, 'wrapped', Fields[3].AsString]);
   finally
     Free;
   end;
   if Answer = nil then
   begin
+    if Id > 0 then
+      NoteAccountMiss(Id);
     NoteTry(Ip, 'signin');
     Strike(Ip, 'password');
     SendText(AResponse, 403, 'That name and password do not match.');
@@ -1345,14 +1375,24 @@ end;
 
 { The key the browser sends to sign in (static/keys.js keysFrom), made here
   from the password itself, for IRC clients that send that. }
+var
+  { The key is slow to make on purpose: one at a time, so a crowd of
+    sign-ins over IRC cannot take every processor. }
+  KeyLock: TRTLCriticalSection;
+
 function AuthFromPassword(const Name, Password: string): string;
 var
   Master, Prk, Info: TBytes;
 begin
   // The salt says beginend, the program's first name, and must stay so: every
   // stored password was made with it (keys.js the same).
-  Master := TKDF.TPBKDF2_HMAC.CreatePBKDF2_HMAC(THashFactory.TCrypto.CreateSHA2_256(), TEncoding.UTF8.GetBytes(unicodestring(Password)),
-    TEncoding.UTF8.GetBytes(unicodestring('beginend:' + LowerCase(Name))), 600000).GetBytes(32);
+  EnterCriticalSection(KeyLock);
+  try
+    Master := TKDF.TPBKDF2_HMAC.CreatePBKDF2_HMAC(THashFactory.TCrypto.CreateSHA2_256(), TEncoding.UTF8.GetBytes(unicodestring(Password)),
+      TEncoding.UTF8.GetBytes(unicodestring('beginend:' + LowerCase(Name))), 600000).GetBytes(32);
+  finally
+    LeaveCriticalSection(KeyLock);
+  end;
   // HKDF with a zero salt and one block of output (RFC 5869).
   SetLength(Prk, 32);
   FillChar(Prk[0], 32, 0);
@@ -1363,11 +1403,19 @@ end;
 
 function PasswordMatches(const Name, Password: string): boolean;
 var
-  Stored, SaltName: string;
+  Stored, SaltName, Auth: string;
+  Id: integer;
 begin
+  Result := False;
+  Id := IntValue('SELECT id FROM users WHERE name = :n', [Name]);
   Stored := VarToStr(Value('SELECT auth_hash FROM users WHERE name = :n', [Name]));
   SaltName := VarToStr(Value('SELECT auth_name FROM users WHERE name = :n', [Name]));
-  Result := (Stored <> '') and CheckSecret(AuthFromPassword(SaltName, Password), Stored);
+  if (Id = 0) or (Stored = '') or AccountTriesUsed(Id) then
+    Exit;
+  Auth := AuthFromPassword(SaltName, Password);
+  Result := CheckSecret(Auth, Stored);
+  if not Result then
+    NoteAccountMiss(Id);
 end;
 
 { GET /api/auth-name?name=  the password salt's name, stable across renames. }
@@ -1867,6 +1915,7 @@ initialization
   RegisterChore(@ForgetOldAddresses, 60);
   InitCriticalSection(AddressLock);
   InitCriticalSection(ForwardLock);
+  InitCriticalSection(KeyLock);
   AddressSeen := TStringList.Create;
   AddressSeen.Sorted := True;
   AddressSeen.Duplicates := dupIgnore;

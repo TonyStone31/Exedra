@@ -522,7 +522,7 @@ begin
   Solved := Id = Topic.Get('solved_post', 0);
   if Topic.Get('may_solve', False) and (Id <> Topic.Get('first_post_id', 0)) and not Item.Get('hidden', False) then
   begin
-    Result := '<label class="forum-solve"><input type="checkbox" data-forum-solve="' + IntToStr(Id) + '"';
+    Result := '<label class="forum-solve"><input type="checkbox" name="solved" data-forum-solve="' + IntToStr(Id) + '"';
     if Solved then
       Result := Result + ' checked';
     Result := Result + '> ' + W('This solved it') + '</label>';

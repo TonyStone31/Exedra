@@ -223,6 +223,61 @@ begin
   end;
 end;
 
+{ An unlocked message's payload as a page gets it: the message it answers
+  and its files are the server's, not what the sender put in. }
+function ShapedPlain(const Data: string; MeId, Other: integer; Files: TJSONArray): string;
+var
+  Item, Quoted: TJSONData;
+  Obj: TJSONObject;
+  ReId: int64;
+  Words: string;
+begin
+  Result := Data;
+  try
+    Item := GetJSON(Data);
+  except
+    Exit;
+  end;
+  try
+    if not (Item is TJSONObject) then
+      Exit;
+    Obj := TJSONObject(Item);
+    if Obj.Find('files') <> nil then
+      Obj.Delete('files');
+    if (Files <> nil) and (Files.Count > 0) then
+      Obj.Add('files', Files.Clone);
+    ReId := 0;
+    if Obj.Find('re') is TJSONObject then
+      ReId := TJSONObject(Obj.Find('re')).Get('id', int64(0));
+    if Obj.Find('re') <> nil then
+      Obj.Delete('re');
+    if ReId > 0 then
+      with Query('SELECT u.name, d.data FROM dms d JOIN users u ON u.id = d.from_id WHERE d.id = :i AND d.iv = ''''' +
+          ' AND ((d.from_id = :a AND d.to_id = :b) OR (d.from_id = :c AND d.to_id = :e))', [ReId, MeId, Other, Other, MeId]) do
+      try
+        if not EOF then
+        begin
+          Words := '';
+          Quoted := nil;
+          try
+            Quoted := GetJSON(Fields[1].AsString);
+            if Quoted is TJSONObject then
+              Words := PlainLine(TJSONObject(Quoted).Get('text', ''), 140);
+          except
+            Words := '';
+          end;
+          Quoted.Free;
+          Obj.Add('re', TJSONObject.Create(['id', ReId, 'from', Fields[0].AsString, 'text', Words]));
+        end;
+      finally
+        Free;
+      end;
+    Result := Obj.AsJSON;
+  finally
+    Item.Free;
+  end;
+end;
+
 { Messages between Me and Other with ids between After and Before, 100 at
   most, oldest first: the newest 100 when NewestFirst, else the first 100.
   Words, when given, keeps the unlocked ones that hold every word where a
@@ -232,7 +287,7 @@ function LoadDms(const Me: TMember; Other, After, Before: integer; NewestFirst: 
 var
   Item: TJSONObject;
   Ids, Order, Html, SQL: string;
-  Files: TJSONObject;
+  Files, PlainFiles: TJSONObject;
   Cleared: int64;
   I: integer;
   Rows: TSQLQuery;
@@ -300,6 +355,7 @@ begin
   if Ids = '' then
     Exit;
   Files := FilesFor(Ids, 'sealed');
+  PlainFiles := FilesFor(Ids, 'dmfile');
   try
     for I := 0 to Result.Count - 1 do
     begin
@@ -309,9 +365,12 @@ begin
         Item.Delete('files');
         Item.Add('files', Files.Find(Item.Strings['id']).Clone);
       end;
+      if Item.Strings['iv'] = '' then
+        Item.Strings['data'] := ShapedPlain(Item.Strings['data'], Me.Id, Other, TJSONArray(PlainFiles.Find(Item.Strings['id'])));
     end;
   finally
     Files.Free;
+    PlainFiles.Free;
   end;
   AttachReactions(Result, 'dm_reactions', 'dm_id', Ids, Me.Id);
   if Assigned(DmLoadHook) then
