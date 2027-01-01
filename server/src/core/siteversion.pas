@@ -8,7 +8,7 @@ unit SiteVersion;
 interface
 
 const
-  ExedraVersion = '0.2.1';
+  ExedraVersion = '0.3.0';
 
 implementation
 

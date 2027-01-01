@@ -28,7 +28,7 @@ procedure StartRouter;
 
 implementation
 
-uses app_panel, app_profile, app_admin;
+uses app_menu, app_panel, app_profile, app_admin;
 
 type
   TDone = reference to procedure;
@@ -53,14 +53,19 @@ function DecodeURIComponent(Value: JSValue): JSValue; external name 'decodeURICo
 
 function IsAppPath(const Path: string): boolean;
 begin
-  Result := TJSRegexp.new('^\/(p|m|u|dm)\/|^\/(admin|chat-search)$').test(Path);
+  Result := TJSRegexp.new('^\/(p|m|u|dm)\/|^\/(admin|chat-search)$').test(Path) or
+    // and what a part on this page says is its own
+    Parts.some(function(P: JSValue; Index: NativeInt; List: TJSArray): boolean
+      begin
+        Result := Truthy(TJSObject(P)['owns']) and Truthy(TJSFunction(TJSObject(P)['owns']).call(TJSObject(P), Path));
+      end);
 end;
 
 // ------------------------------------------------------------ the back key
 
 function OnTop: boolean;
 begin
-  Result := Body.classList.contains('menu') or not Panel.hidden or not Find('#lightbox').hidden;
+  Result := Body.classList.contains('menu') or (not Panel.hidden and not Panel.classList.contains('resting')) or not Find('#lightbox').hidden;
 end;
 
 procedure LayerOpened;
@@ -88,7 +93,7 @@ procedure CloseTop;
 begin
   if not Find('#lightbox').hidden then Find('#lightbox').hidden := True
   else if Body.classList.contains('menu') then Body.classList.remove('menu')
-  else if not Panel.hidden then
+  else if not Panel.hidden and not Panel.classList.contains('resting') then
   begin
     ClosePanel;
     if TJSString(SiteBase.path).startsWith('/m/') and Truthy(S.room) then window.history.replaceState(TJSObject.new, '', '/p/' + Enc(S.room));
@@ -105,7 +110,15 @@ end;
 procedure ClearView;
 var
   AdminNav: TEl;
+  I: NativeInt;
+  P: TJSObject;
 begin
+  CloseMenu;
+  for I := 0 to Parts.length - 1 do
+  begin
+    P := TJSObject(Parts[I]);
+    if Truthy(P['leave']) then TJSFunction(P['leave']).call(P);
+  end;
   Inc(S.generation);
   S.view := '';
   S.room := '';
@@ -254,7 +267,7 @@ begin
   // else.
   document.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent)
     begin
-      if not Body.classList.contains('menu') or Truthy(TJSElement(E.target).closest('#side, .menubtn')) then Exit;
+      if not Body.classList.contains('menu') or Truthy(TJSElement(E.target).closest('#side, .menubtn, .popmenu, dialog')) then Exit;
       E.preventDefault;
       E.stopPropagation;
       Body.classList.remove('menu');

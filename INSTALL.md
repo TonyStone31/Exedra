@@ -7,6 +7,7 @@ admin.
 
 - [What Exedra is made of](#what-exedra-is-made-of)
 - [The quick way: a release](#the-quick-way-a-release)
+- [On Windows](#on-windows)
 - [What you need](#what-you-need)
 - [1. Build the program](#1-build-the-program)
 - [2. Make the site folder](#2-make-the-site-folder)
@@ -110,7 +111,7 @@ file you already have:
 
 ```sh
 sh install.sh --dir ~/exedra --no-service
-sh install.sh --dir ~/exedra --no-service --from exedra-0.2.1-linux-x86_64.tar.gz
+sh install.sh --dir ~/exedra --no-service --from exedra-0.3.0-linux-x86_64.tar.gz
 ~/exedra/exedra ~/exedra/exedra.ini
 ```
 
@@ -125,6 +126,50 @@ newer one unless you add `--older`.
 The release files are named for their system:
 `exedra-<version>-linux-x86_64.tar.gz`, `-linux-aarch64.tar.gz` and
 `-freebsd-x86_64.tar.gz`.
+
+## On Windows
+
+There is a release for 64-bit Windows too, a zip without an installer. It
+was tried on Windows 11.
+
+1. Unpack the zip. It holds one folder, `exedra-<version>-windows-x86_64`:
+   move that to where the site is to live, such as `C:\Exedra`.
+2. Copy `exedra.ini.example` to `exedra.ini` and set the two paths in it:
+
+   ```ini
+   files=C:\Exedra\site
+   file=C:\Exedra\data\site.db
+   ```
+
+3. Start `exedra.exe` from a command prompt in that folder and open
+   <http://127.0.0.1:8099>. Sign up, then make yourself the admin in a
+   second prompt: `exedra.exe --admin YourName`.
+
+Exedra keeps its data in SQLite. Its library, `sqlite3.dll`, is in the zip
+as <https://sqlite.org/download.html> has it, and can be replaced with a
+newer one (x64) from there.
+
+Ctrl+C stops it. To have it run without anyone signed in, let the Task
+Scheduler start it with Windows, under the account LOCAL SERVICE, which
+may do little else on the machine. In PowerShell as an administrator:
+
+```powershell
+icacls C:\Exedra /inheritance:r /grant "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-19:(OI)(CI)M"
+$run = New-ScheduledTaskAction -Execute C:\Exedra\exedra.exe -WorkingDirectory C:\Exedra
+$set = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+Register-ScheduledTask Exedra -Action $run -Settings $set -Trigger (New-ScheduledTaskTrigger -AtStartup) -User "NT AUTHORITY\LOCAL SERVICE"
+Start-ScheduledTask Exedra
+```
+
+The first line keeps the other users of the machine out of the folder,
+which holds everything members wrote. `Stop-ScheduledTask Exedra` stops
+the site.
+
+To upgrade, stop it, make a copy of the folder, copy what is in the
+new zip's folder over it and start it again; `exedra.ini` and `data` are not in the zip. Not
+there on Windows: virus scanning of uploads, `install.sh`, and the CGI
+program. A proxy in front for HTTPS works as [described
+below](#6-put-it-on-the-internet); Caddy has a Windows build.
 
 ## What you need
 
@@ -761,6 +806,69 @@ their client. Without an `[irc]` section there is no IRC side.
 An IRC client sends the member's password to the server. Open only the
 TLS port to the internet. The plain `port=` setting is for a proxy that
 does the TLS itself, or for a private network.
+
+### Showing a channel of another IRC network
+
+Exedra can also read channels of an IRC network such as Libera.Chat and
+show them in channels here, under **IRC** in the sidebar. It is read only:
+nothing written on the site goes to the network.
+
+1. Register an account for the relay on the network, its own and not
+   yours.
+2. Ask the operators of the channel first. Networks have rules about this,
+   and the people talking there should know that a web site shows it.
+3. On the admin page, under **Bridges**, add the network with the relay's
+   nick and password. The connection always uses TLS.
+4. Add the channel, and name the channel here that shows it. Only you see
+   it until you tick **everyone can read it**.
+
+Beside the channel, members see who is in it on IRC and, below that, who
+is reading it here. Visitors see only how many are on IRC.
+
+A message from IRC carries an IRC badge, since a nick there can be the
+same as a member's name here. A moderator can delete one on the site. If
+an operator removes the relay from a channel it stays out until you
+press **Join again**. This needs the server program, not CGI.
+
+### My IRC: members use their own IRC accounts
+
+With the module **My IRC** on (admin page, **Settings**, **Parts**; it
+needs the chat and the server program, not CGI), a member can connect to an
+IRC network under their own nick. The site stays connected for them and
+keeps what was said. Only admins can use it at first: on the admin page,
+under **Members**, give the role `my-irc` to each member who may. Taking
+the role away ends their connection within a minute. To open it to
+everyone, tick **member** for it under **Permissions**. Nobody else sees any of it on the site, but whoever
+runs the server can read the database.
+
+Members choose from the servers in the settings under **My IRC**, or type
+another one if you allow it. The connection always uses TLS and goes only
+to public addresses. The same place has the limits: networks and channels
+for each member, and how long lines are kept.
+
+**Many members on one network:** they all connect from your server's address,
+and most networks limit connections from one address or block an address
+that has too many. Keep the role `my-irc` to a few members until you have
+written to the network's staff, and ask them for a higher limit before you
+open it to everyone. For Libera.Chat that is support@libera.chat. Tell them
+what the site is, how many members you expect and who runs it. Each member's
+user name there is `u` and their number here, so the staff can tell you whom
+they mean.
+
+A member who logs in to NickServ can have the site stay logged in for
+them. The site then makes a certificate and adds it to the account; it
+never keeps the password. The certificate's key is encrypted with the
+32 random bytes in `myirc.key`, beside the config file. The site makes that
+file when it may write there. Otherwise make it yourself:
+
+```sh
+sudo sh -c 'umask 077; head -c 32 /dev/urandom > /opt/exedra/myirc.key'
+sudo chown exedra:exedra /opt/exedra/myirc.key
+```
+
+`key_file=` under `[myirc]` in the config file names another place. Copy the
+file when you move the site: it is not in the backups. Without it members
+have to log in to their network again.
 
 ## 11. Backups, moving and upgrading
 

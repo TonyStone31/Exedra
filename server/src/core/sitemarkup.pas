@@ -46,6 +46,8 @@ procedure RegisterPictureFolder(const Prefix: string);
   data-lang and links within this site; every tag closed. }
 function CleanDocHtml(const Html: string): string;
 function HtmlText(const S: string): string;
+{ Words that are no Markdown, for a page: escaped, web addresses made links. }
+function LinkedText(const S: string): string;
 { Markdown as one short plain line: code as a sign in braces, pictures left
   out, links as their words and addresses as their site's name, at most
   Limit bytes and never part of a character. }
@@ -68,6 +70,33 @@ begin
 end;
 
 { Code blocks }
+
+function LinkedText(const S: string): string;
+var
+  Word, Url, Rest: string;
+  P: integer;
+begin
+  Result := '';
+  for Word in S.Split([' ']) do
+  begin
+    if Result <> '' then
+      Result := Result + ' ';
+    P := Pos('https://', Word);
+    if P = 0 then
+      P := Pos('http://', Word);
+    if P = 0 then
+    begin
+      Result := Result + HtmlText(Word);
+      Continue;
+    end;
+    // what closes a sentence or a parenthesis is not the address's
+    Url := Copy(Word, P, MaxInt).TrimRight(['.', ',', ';', ':', '!', '?', '"', '''', '>']);
+    if (Pos('(', Url) = 0) then
+      Url := Url.TrimRight([')', '.', ',']);
+    Rest := Copy(Word, P + Length(Url), MaxInt);
+    Result := Result + HtmlText(Copy(Word, 1, P - 1)) + '<a rel="nofollow ugc" href="' + HtmlText(Url) + '">' + HtmlText(Url) + '</a>' + HtmlText(Rest);
+  end;
+end;
 
 function LanguageName(const Lang: string): string;
 begin

@@ -64,7 +64,7 @@ end;
 
 procedure RenderHead(Info: TRoomInfo; Extra: TJSNode);
 var
-  Head, Menu, Titles, H, Topic, Here, Tools, Follow, People, Pins, Search: TEl;
+  Head, Menu, Titles, H, Topic, Here, Tools, Follow, People, Pins, Search, Relay: TEl;
   Words: JSValue;
   Cls: string;
 
@@ -118,6 +118,14 @@ begin
     H.appendChild(El('span', 'kindtag', T('private')));
   end
   else if Info.kind <> 'channel' then H.appendChild(El('span', 'kindtag', Info.kind));
+  if Truthy(Info.bridge) then
+  begin
+    Relay := El('span', 'kindtag asis', T('IRC relay'));
+    Relay.title := T('Messages from an IRC network, shown here to read.');
+    if Truthy(Me.my_irc) then Relay.title := Relay.title + ' ' + T('To talk there, use My IRC.');
+    Relay.appendChild(El('span', 'from', ' ' + Info.bridge_from));
+    H.appendChild(Relay);
+  end;
   Titles.appendChild(H);
   if Info.topic then Words := Info.topic else Words := '';
   Topic := El('p', 'topic', Words);
@@ -182,6 +190,7 @@ begin
     Box.appendChild(A);
   end;
   if List.length <> 0 then Box.appendChild(El('span', 'count', TN(List.length, '%d here', '%d here')));
+  HereChanged;
 end;
 
 // Who is typing: from the live connection's rings and from each sync, each
@@ -246,7 +255,8 @@ begin
   RenderCard(Info);
   await(LoadMessages(Generation));
   RenderComposer(Find('#composer-area'), 0);
-  if Truthy(Thread) then OpenThread(Thread);
+  if Truthy(Thread) then OpenThread(Thread)
+  else if Truthy(Info.bridge) then RestPeople;
   SyncNow(True);
 end;
 
@@ -266,7 +276,7 @@ begin
   for I := 0 to Data.messages.length - 1 do
   begin
     M := TMsg(Data.messages[I]);
-    if not Truthy(S.divider) and (Me.name <> '') and (M.id > S.lastRead) and (M.name <> Me.name) and (S.lastRead > 0) then
+    if not Truthy(S.divider) and (Me.name <> '') and (M.id > S.lastRead) and ((M.name <> Me.name) or not Truthy(M.uid)) and (S.lastRead > 0) then
       S.divider := M.id;
   end;
   AddMessages(Data.messages, True);
@@ -279,7 +289,8 @@ var
 begin
   P := El('div', 'empty');
   P.appendChild(El('b', '', T('Nothing said here yet.')));
-  if Me.name <> '' then P.appendChild(El('span', '', T(' Say hello.')))
+  if Truthy(S.info) and Truthy(S.info.bridge) then P.appendChild(El('span', '', T(' What is said on IRC from now on shows here.')))
+  else if Me.name <> '' then P.appendChild(El('span', '', T(' Say hello.')))
   else P.appendChild(El('span', '', T(' Join to say hello.')));
   Result := P;
 end;

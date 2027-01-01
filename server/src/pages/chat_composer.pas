@@ -43,14 +43,31 @@ function Least(A, B, C: double): double; external name 'Math.min';
 
 // A box grows with its text, to 300px or to what the list above it can give
 // up: a box taller than that would have its last lines under a phone's keyboard.
+// Where it is narrow, a text of more than two lines gets the whole width, with
+// the buttons under it.
 procedure Fit(Area: TJSHTMLTextAreaElement);
 var
-  List: TJSElement;
+  List, Row: TEl;
+  Held: JSValue;
 begin
+  List := TEl(Area.closest('#main, #panel').querySelector('#stream, .threadlist'));
+  Held := TJSObject(List)['scrollTop'];
   TJSObject(Area.style)['height'] := 'auto';
-  List := Area.closest('#main, #panel').querySelector('#stream, .threadlist');
+  Row := TEl(Area.closest('.composer .box'));
+  if Row <> nil then
+  begin
+    // measured beside the buttons each time, so that it does not go back and forth
+    Row.classList.remove('tall');
+    if (Row.clientWidth < 560) and (Area.scrollHeight > 2 * Area.clientHeight) then Row.classList.add('tall');
+  end;
   TJSObject(Area.style)['height'] := String(JSValue(Max(Area.clientHeight,
     Least(Area.scrollHeight, 300, Area.clientHeight + List.clientHeight - 24)))) + 'px';
+  // the box was small for a moment, which moved a list at its bottom: one read
+  // there stays there (KeepPinned), any other where it was
+  if Truthy(List.pinned) and not Truthy(List.noPin) then Held := List.scrollHeight;
+  if Same(TJSObject(List)['scrollTop'], Held) then Exit;
+  TJSObject(List)['scrollTop'] := Held;
+  if Truthy(List.pinned) then TJSObject(List)['pinTop'] := TJSObject(List)['scrollTop'];
 end;
 
 // True while the caret sits inside an open ``` block, where Enter makes a new line.

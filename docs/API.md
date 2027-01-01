@@ -28,7 +28,7 @@ the salt. A rename keeps the previous salt so the password keeps working.
 | `POST /api/signin` | name, auth, app | name, wrapped, token when app was sent |
 | `GET /api/auth-name?name=` | | name to use in the password salt, unchanged by a member rename (so the first name can be found from the new one; an account closed without a name loses it) |
 | `POST /api/signout` | | ok |
-| `GET /api/me` | | name, key_name (the stable identity for locked messages), roles, banned, can (site permissions), avatar, away |
+| `GET /api/me` | | name, key_name (the stable identity for locked messages), roles, banned, can (site permissions), avatar, away, files (scripts and styles of parts only some members may use; the page loads them) |
 
 A web page gets a cookie. An app sends `app=<a name for the device>` and
 gets a token instead, good for a year. Send it on every request:
@@ -95,6 +95,7 @@ when a newer `rev` arrives. `read` marks the channel read up to a message id.
 | `GET /api/rooms` | the member's followed channels (public channels for guests) |
 | `GET /api/room?slug=` | one channel: kind, topic, owner, private, following, policy (`all`, `readonly`: some start messages and anyone replies, `closed`: only they write at all, or `owner`), can_start, can_reply, why_not, as_sent (true where nobody changes or deletes a message once it is sent), can (what this member may do there), and whatever units added on top put there; opening a channel makes it the one `/` brings the member back to |
 | `GET /api/room/members?room=` | a private channel's members, or who holds a role in a public one: name, avatar, roles, owner, `away`, and `online` (seen on some page in the last two minutes) |
+| `GET /api/room/people?room=` | who is in the IRC channel that a relayed channel shows: `count` (-1 while not known) and `people`, each with `name` and `rank` (`operator`, `voice` or empty), operators first. A visitor gets the count alone. 404 for any other channel |
 | `POST /api/room/create` | slug, topic, private (1 or 0) |
 | `POST /api/follow` | room, on (1 or 0); off is leaving the channel |
 | `POST /api/follow/notify` | room, mode: `all`, `mentions` or `none`. How much a followed channel may bother the member. Silenced (`none`) means no push and no mail about mentions there, and the page shows no badge; `mentions` shows the mention badge alone. The sidebar carries each room's `notify`. |
@@ -252,6 +253,38 @@ read, not what it says.
 A message's JSON (`data`, sealed or not) may hold `re`, the message it
 answers: `id`, `from` and `text` (its first 140 characters). The sender
 wrote it, so show it as text and trust none of it.
+
+## My IRC
+
+A member's own IRC client, with the module `myirc` on and the permission
+`use-irc`. Everything is the member's alone: someone else's network, window
+or line answers 404. What cannot be done now, such as writing while not
+connected, answers 409 with words.
+
+`/my-irc` opens it in the chat's page, and `/my-irc/12` the window with that
+id. `/api/me` names its script and style in `files` for a member who may use
+it.
+
+| Request | |
+|---|---|
+| `GET /api/myirc` | `nets_max`, `any_server`, `servers`, `reactions` and `networks`. Each network has its settings, `state` (`off`, `queued`, `connecting`, `on`, `waiting`), `status` in words, `me` (the nick in use), `account`, `certificate` and `buffers` |
+| `GET /api/myirc/lines?buffer=` | `lines` and `more`; with `before` or `after` a line's id, and `limit` up to 200 |
+| `GET /api/myirc/people?buffer=` | who is in the channel, with `rank` |
+| `POST /api/myirc/network` | `id` (0 for a new one), `name`, `host`, `port`, `nick`, `alt`, `realname` |
+| `POST /api/myirc/network/active`, `/network/delete` | `id`, and `on` for the first |
+| `POST /api/myirc/login/keep`, `/login/forget` | `id`: log in with a certificate from now on, or stop |
+| `POST /api/myirc/say` | `buffer` and `text`, which may be a `/command`; `open` in the answer is the window to show |
+| `POST /api/myirc/read` | `buffer`, `line` |
+| `POST /api/myirc/react` | `line`, `kind`: sent as `/me liked what ann said` |
+| `POST /api/myirc/mute`, `/reactions` | `buffer`, `on` |
+| `POST /api/myirc/clear`, `/close` | `buffer` |
+
+A buffer is a window: `kind` is `server`, `channel` or `query`. A line has
+`id`, `at`, `kind` (`msg`, `action`, `notice`, `join`, `part`, `quit`,
+`kick`, `nick`, `topic`, `mode`, `info`, `error`), `nick`, `text`, `self`
+and `mention`. Live pages get `{"t":"irc","do":"line"}` with the line,
+`{"do":"people"}` for a channel, and `{"do":"list"}` when the list is to be
+read again.
 
 ## Wiki pages and files
 
@@ -512,6 +545,21 @@ on the staff, needs an admin. A closed account takes only `rename` and
 /api/admin/members?state=closed` lists the closed accounts, each with
 `closed` (when), `closed_by` (the account's own name when its member
 left) and `closed_reason`.
+
+The IRC networks shown here need `manage-bridges`. `GET
+/api/admin/bridges` lists them: id, name, host, port, nick, has_password,
+active, `state` in words, and `channels`, each with id, remote, room,
+open, held (an operator there put the relay out) and state. `POST
+/api/admin/bridge` takes id (0 for a new one), name, host, port, nick,
+password (empty keeps the one there is) and active. `POST
+/api/admin/bridge/channel` takes bridge, id (0 for a new one), remote,
+room and open (1: everyone may read it); saving one that is held lets the
+relay join again. `POST /api/admin/bridge/delete` and
+`/api/admin/bridge/channel/delete` take id and leave the channels here. A
+relayed channel has `bridge` (`irc`) in `/api/rooms` and `/api/room`, which
+also gives `bridge_from` (`Libera.Chat #pascal`), and
+a message from there has `via` (`irc`) and uid 0: its name is a nick, not
+a member.
 
 `GET /api/admin/scans` answers the virus scanner's state (`on`, `ready`,
 `version`, `problem`, `last_error`) and the last 200 uploads it stopped or

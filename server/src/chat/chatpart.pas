@@ -13,7 +13,7 @@ implementation
 
 uses
   Classes, SysUtils, Variants, fpjson, httpdefs, httproute, SiteDb, SiteSql, SiteParts, SiteUsers, SiteRoles, SiteGuard, SiteGuardRules,
-  SiteAdmin, WebPages, ChatRooms, ChatMessages, ChatCommands, ChatPrivate, ChatPreviews, ChatOversight, ChatBenches,
+  SiteAdmin, WebPages, ChatRooms, ChatMessages, ChatCommands, ChatPrivate, ChatPreviews, ChatOversight, ChatBenches, ChatBridge,
   {$ifndef CGI} ChatIrc, {$endif}
   SiteBell, SiteWords, SiteMarkup;
 
@@ -171,14 +171,20 @@ end;
 
 { The room's recent messages as plain HTML, for readers without scripts. }
 function PlainMessages(const Room: TRoom): string;
+var
+  Who: string;
 begin
   Result := '';
-  with Query('SELECT COALESCE(u.name, m.author), m.created, m.html FROM message_rooms mr' + ' JOIN messages m ON m.id = mr.message_id LEFT JOIN users u ON u.id = m.user_id' +
+  with Query('SELECT COALESCE(u.name, m.author), m.created, m.html, COALESCE(m.user_id, 0) FROM message_rooms mr' + ' JOIN messages m ON m.id = mr.message_id LEFT JOIN users u ON u.id = m.user_id' +
       ' WHERE mr.room_id = :r AND m.deleted = 0 ORDER BY mr.message_id DESC LIMIT 50', [Room.Id]) do
   try
     while not EOF do
     begin
-      Result := Format('<article><b>%s</b> <time>%s</time>%s</article>'#10, [E(Fields[0].AsString),
+      // a name from there may be a member's here
+      Who := Fields[0].AsString;
+      if (Room.Bridge <> '') and (Fields[3].AsInteger = 0) then
+        Who := Who + ' (IRC)';
+      Result := Format('<article><b>%s</b> <time>%s</time>%s</article>'#10, [E(Who),
         E(ShowDateTime(FormatDateTime('yyyy-mm-dd"T"hh:nn', Fields[1].AsDateTime))), Fields[2].AsString]) + Result;
       Next;
     end;
@@ -272,7 +278,7 @@ begin
   if not (PartOn('chat') and Can(Me, 'manage-channels')) then
     Exit;
   List := TJSONArray.Create;
-  with Query('SELECT slug, title, topic, post_policy, archived, avatar, kind, as_sent FROM rooms WHERE kind IN (''channel'', ''bench'') AND private = 0 ORDER BY kind <> ''channel'', id',
+  with Query('SELECT slug, title, topic, post_policy, archived, avatar, kind, as_sent FROM rooms WHERE kind IN (''channel'', ''bench'') AND private = 0 AND bridge = '''' ORDER BY kind <> ''channel'', id',
       []) do
   try
     while not EOF do
@@ -317,7 +323,7 @@ begin
         [Slug]);
     end
     // a bench is looked after here too: made read only, archived, its topic changed
-    else if ((Room.Kind <> 'channel') and (Room.Kind <> 'bench')) or Room.Private then
+    else if ((Room.Kind <> 'channel') and (Room.Kind <> 'bench')) or Room.Private or (Room.Bridge <> '') then
     begin
       SendText(AResponse, 400, 'That name is already in use. Choose another name for the public channel.');
       Exit;

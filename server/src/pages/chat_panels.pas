@@ -15,6 +15,12 @@ procedure OpenThread(Id: double); async;
 procedure AddThread(Messages: TJSArray);
 procedure OpenPins; async;
 procedure OpenMembers; async;
+procedure RestPeople;
+// Whether the people of an IRC channel stand beside it: the window is wide
+// and the reader has not closed them.
+function PeopleRest: boolean;
+procedure KeepResting(const Choice: string);
+procedure HereChanged;
 procedure Command(const Text: string); async;
 procedure NewRoom;
 procedure OpenSearchAll;
@@ -33,7 +39,16 @@ type
     online: JSValue;
     owner: JSValue;
     roles: JSValue;
+    rank: string;   // on IRC: operator, voice or nothing
   end;
+  TPersonArray = array of TPerson;
+
+  // Who is in a channel on IRC; count is -1 while that is not known.
+  TPresent = class external name 'Object'(TJSObject)
+    count: NativeInt;
+    people: TPersonArray;
+  end;
+
 
   TLoadOlder = reference to procedure;
 
@@ -128,6 +143,128 @@ begin
   if P.away then Result := 'small away' else Result := 'small';
 end;
 
+// The members in the open room now, one line each, into List.
+procedure FillHere(List: TEl);
+var
+  I: NativeInt;
+  P: TPerson;
+  Who: TJSHTMLAnchorElement;
+  Row: TEl;
+begin
+  List.replaceChildren;
+  for I := 0 to S.here.length - 1 do
+  begin
+    P := TPerson(S.here[I]);
+    Who := Link('/u/' + Enc(P.name), 'who');
+    Who.append(Avatar(P.name, P.avatar, SmallFace(P)), StatusDot(True, P.away), El('span', '', P.name));
+    Row := El('div', 'person');
+    Row.appendChild(Who);
+    if P.away then Row.appendChild(El('span', 'role', T('away')));
+    List.appendChild(Row);
+  end;
+  if S.here.length = 0 then List.appendChild(El('p', 'notice', T('Nobody else is here right now')));
+end;
+
+// The list beside a relayed channel follows who comes and goes.
+procedure HereChanged;
+var
+  List: TEl;
+begin
+  List := Find('#panel .herelist');
+  if List = nil then Exit;
+  FillHere(List);
+  Find('#panel .herecount').textContent := String(JSValue(S.here.length));
+end;
+
+// Keeps the reader's choice to have the two lists beside the channel or not.
+procedure KeepResting(const Choice: string);
+begin
+  try
+    window.localStorage.setItem('irc-people', Choice);
+  except
+  end;
+end;
+
+// A relayed channel's people: those on IRC, and below them those here.
+procedure OpenBridged(const Cls: string);
+var
+  Box, There, List, Head: TEl;
+  Room: string;
+
+  procedure Show; async;
+  var
+    Data: TPresent;
+    P: TPerson;
+    Row, Who: TEl;
+    N: NativeInt;
+  begin
+    if not document.hidden then
+      try
+        Data := await(TPresent, Get('/api/room/people?room=' + Enc(Room)));
+        if not List.isConnected then Exit;
+        if Data.count < 0 then There.textContent := '' else There.textContent := String(JSValue(Data.count));
+        N := List.scrollTop;
+        List.replaceChildren;
+        if Data.count < 0 then List.appendChild(El('p', 'notice', T('The list from IRC is not here yet.')))
+        else if Me.name = '' then List.appendChild(El('p', 'notice', T('Sign in to see their names.')));
+        for P in Data.people do
+        begin
+          Row := El('div', 'person');
+          Who := El('span', 'who');
+          Who.append(Avatar(P.name, '', 'tiny'), El('span', 'nick', P.name));
+          Row.appendChild(Who);
+          if P.rank <> '' then Row.appendChild(El('span', 'role', T(P.rank)));
+          List.appendChild(Row);
+        end;
+        List.scrollTop := N;
+      except
+        // the next round asks again
+      end;
+    window.setTimeout(procedure
+      begin
+        if List.isConnected then Show;
+      end, 30000);
+  end;
+
+  function Heading(const Words, CountCls: string): TEl;
+  begin
+    Head := El('h4', '', Words + ' ');
+    Result := El('span', 'dim ' + CountCls);
+    Head.appendChild(Result);
+    Box.appendChild(Head);
+  end;
+
+begin
+  Room := S.room;
+  Box := OpenPanel(T('People'), Cls);
+  Find('header .iconbtn', Box).addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent) begin KeepResting('off'); end));
+  There := Heading('IRC ' + S.info.bridge_from, 'irccount');
+  List := El('div', 'memberlist irclist');
+  Box.appendChild(List);
+  Heading(string(TJSHTMLElement(document.body).dataset['site']), 'herecount');
+  Box.appendChild(El('div', 'memberlist herelist'));
+  HereChanged;
+  Show;
+end;
+
+// On a wide window a relayed channel opens with its people beside it.
+function PeopleRest: boolean;
+var
+  Choice: JSValue;
+begin
+  Choice := nil;
+  try
+    Choice := window.localStorage.getItem('irc-people');
+  except
+  end;
+  Result := (window.innerWidth >= 1100) and not Same(Choice, 'off');
+end;
+
+procedure RestPeople;
+begin
+  if PeopleRest and Find('#panel').hidden then OpenBridged('members bridged resting');
+end;
+
 // Who is here now, then who is in a private room (with invite and take-out)
 // or holds a role in a public one.
 procedure OpenMembers; async;
@@ -136,22 +273,8 @@ var
   Box, Here, List, Form: TEl;
   Name: TJSHTMLInputElement;
   Go: TEl;
-  I: NativeInt;
 
   procedure Show; async; forward;
-
-  procedure AddHere(P: TPerson);
-  var
-    Who: TJSHTMLAnchorElement;
-    Row: TEl;
-  begin
-    Who := Link('/u/' + Enc(P.name), 'who');
-    Who.append(Avatar(P.name, P.avatar, SmallFace(P)), StatusDot(True, P.away), El('span', '', P.name));
-    Row := El('div', 'person');
-    Row.appendChild(Who);
-    if P.away then Row.appendChild(El('span', 'role', T('away')));
-    Here.appendChild(Row);
-  end;
 
   procedure AddMember(P: TPerson);
   var
@@ -200,11 +323,17 @@ var
 
 begin
   Info := S.info;
+  if Truthy(Info.bridge) then
+  begin
+    KeepResting('on');
+    OpenBridged('members bridged');
+    Exit;
+  end;
   Box := OpenPanel(T('People'), 'members');
   if Truthy(S.here.length) then Box.appendChild(El('h4', '', T('Here now')))
   else Box.appendChild(El('h4', '', T('Nobody else is here right now')));
   Here := El('div', 'memberlist');
-  for I := 0 to S.here.length - 1 do AddHere(TPerson(S.here[I]));
+  if Truthy(S.here.length) then FillHere(Here);
   Box.appendChild(Here);
   if Info.&private then Box.appendChild(El('h4', '', T('In this channel')))
   else Box.appendChild(El('h4', '', T('Channel moderators')));

@@ -63,6 +63,7 @@ type
     rev: double;
     mentions_me: boolean;
     ignored: boolean;
+    via: string;
     body: string;
     html: string;
     reactions: TJSArray;
@@ -87,6 +88,8 @@ type
     can_reply: JSValue;
     why_not: JSValue;
     as_sent: boolean;
+    bridge: string;
+    bridge_from: string;
   end;
   // The message being answered and the box it is answered from.
   TAnswer = class external name 'Object'(TJSObject)
@@ -137,6 +140,7 @@ type
     wrapped: JSValue;
     verified: boolean;
     password: JSValue;
+    my_irc: JSValue;      // set by My IRC's own script (myirc.pas) for who may use it
   end;
   TChatExtras = class external name 'Object'(TJSObject)
     groups: TJSArray;
@@ -268,6 +272,9 @@ procedure Toast(Text: JSValue; Kind: JSValue = undefined);
 procedure Failed(Err: JSValue);
 function Route(const Path: string; Push: JSValue): TJSPromise;
 function OpenPanel(const Title, Cls: string): TEl;
+procedure ClosePanel;
+// The left column, drawn again by all who have something in it.
+procedure RenderSide;
 function Ago(Iso: JSValue): string;
 function Clock(At: JSValue): string;
 function DayLabel(Day: TJSDate): string;
@@ -277,7 +284,8 @@ function NearBottom(Box: JSValue = undefined): boolean;
 function May(const Permission: string): boolean;
 function MayHere(const Permission: string): boolean;
 procedure Notify(Title, Text: JSValue);
-procedure PopMenu(Anchor: TJSElement; Items: TJSArray);
+procedure PopMenu(Anchor: TJSElement; Items: TJSArray; Options: JSValue = undefined);
+procedure ClosePopMenu;
 function JoinForm(const Caption: string): TEl;
 function ConfirmBox: TEl;
 procedure LayerOpened;
@@ -294,12 +302,12 @@ type
   TBool1 = reference to function(A: JSValue): boolean;
 
 var
-  FindFn, PostFn, ToastFn, RouteFn, OpenPanelFn, NotifyFn, PopMenuFn: TFn2;
-  ElFn, LinkFn, IconButtonFn, AvatarFn: TFn3;
+  FindFn, PostFn, ToastFn, RouteFn, OpenPanelFn, NotifyFn: TFn2;
+  ElFn, LinkFn, IconButtonFn, AvatarFn, PopMenuFn: TFn3;
   IconFn, GetFn, FailFn, KeepPinnedFn, JoinFormFn: TFn1;
   EncFn, AgoFn, ClockFn, DayLabelFn, SizeTextFn: TStr1;
   NearBottomFn, MayFn, MayHereFn: TBool1;
-  ConfirmBoxFn, LayerOpenedFn, LayerClosedFn: TFn0;
+  ConfirmBoxFn, LayerOpenedFn, LayerClosedFn, ClosePanelFn, RenderSideFn, ClosePopMenuFn: TFn0;
 
 function Same(A, B: JSValue): boolean; assembler;
 asm
@@ -347,10 +355,13 @@ begin
   MayFn := TBool1(Shell['may']);
   MayHereFn := TBool1(Shell['mayHere']);
   NotifyFn := TFn2(Shell['notify']);
-  PopMenuFn := TFn2(Shell['popMenu']);
+  PopMenuFn := TFn3(Shell['popMenu']);
   JoinFormFn := TFn1(Shell['joinForm']);
   LayerOpenedFn := TFn0(Shell['layerOpened']);
   LayerClosedFn := TFn0(Shell['layerClosed']);
+  ClosePanelFn := TFn0(Shell['closePanel']);
+  RenderSideFn := TFn0(Shell['renderSide']);
+  ClosePopMenuFn := TFn0(Shell['closeMenu']);
   ToggleMenu := TJSRawEventHandler(Shell['toggleMenu']);
   ConfirmBoxFn := TFn0(Shell['confirmBox']);
   Notices := TNotices(new(['unseen', 0, 'items', TJSArray.new]));
@@ -425,6 +436,17 @@ begin
   Result := TEl(OpenPanelFn(Title, Cls));
 end;
 
+procedure ClosePanel;
+begin
+  ClosePanelFn();
+  LayerClosedFn();
+end;
+
+procedure RenderSide;
+begin
+  RenderSideFn();
+end;
+
 function Ago(Iso: JSValue): string;
 begin
   Result := AgoFn(Iso);
@@ -470,9 +492,14 @@ begin
   NotifyFn(Title, Text);
 end;
 
-procedure PopMenu(Anchor: TJSElement; Items: TJSArray);
+procedure PopMenu(Anchor: TJSElement; Items: TJSArray; Options: JSValue);
 begin
-  PopMenuFn(Anchor, Items);
+  PopMenuFn(Anchor, Items, Options);
+end;
+
+procedure ClosePopMenu;
+begin
+  ClosePopMenuFn();
 end;
 
 function JoinForm(const Caption: string): TEl;

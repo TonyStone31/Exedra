@@ -14,6 +14,10 @@ uses JS, Web, chat_shared;
 procedure RenderSidebar;
 procedure DeleteDm(const Name: string); async;
 procedure NotifyNews(Rooms, Dms: TJSArray);
+// The heading of a group: its name folds and opens the group, and the
+// browser keeps which (Key).  Closed is how a group starts.
+function GroupHead(const Title, Key: string; Closed: boolean = False): TEl;
+function GroupFolded(const Key: string; Closed: boolean = False): boolean;
 procedure Start;
 
 implementation
@@ -28,7 +32,10 @@ type
   end;
   // A group of the list: its title, which rooms it takes, the sign before each.
   TGroup = class external name 'Object'(TJSObject)
-    title: JSValue;
+    title: string;
+    key: JSValue;             // what its fold is kept under, the title when there is none
+    closed: boolean;          // folded until the member opens it
+    draw: TJSFunction;        // draws the whole group itself, and says how much waits in it
     test: TJSArrayCallBack;
     sigil: JSValue;
     button: TJSObject;
@@ -38,6 +45,7 @@ type
   TRoom = class external name 'Object'(TJSObject)
     slug: string;
     kind: string;
+    bridge: string;
     title: string;
     &private: boolean;
     avatar: JSValue;
@@ -109,6 +117,48 @@ begin
     end, 200);
 end;
 
+function GroupFolded(const Key: string; Closed: boolean): boolean;
+var
+  Kept: JSValue;
+begin
+  Result := Closed;
+  try
+    Kept := window.localStorage.getItem('fold-' + Key);
+    if Truthy(Kept) then Result := Same(Kept, 'closed');
+  except
+  end;
+end;
+
+function GroupHead(const Title, Key: string; Closed: boolean): TEl;
+var
+  Name: TEl;
+begin
+  Result := El('div', 'group');
+  Name := El('button', 'groupfold');
+  TCtl(Name).&type := 'button';
+  Name.dataset['group'] := Key;
+  Name.append(El('span', '', Title), Icon('down'));
+  Name.setAttribute('aria-expanded', String(JSValue(not GroupFolded(Key, Closed))));
+  Name.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent)
+    var
+      Value: string;
+      I: NativeInt;
+      Heads: TJSNodeList;
+    begin
+      if GroupFolded(Key, Closed) then Value := 'open' else Value := 'closed';
+      try
+        window.localStorage.setItem('fold-' + Key, Value);
+      except
+      end;
+      RenderSide;
+      // the button was drawn anew: the keyboard stays on it
+      Heads := document.querySelectorAll('#roomlist .groupfold');
+      for I := 0 to Heads.length - 1 do
+        if TEl(Heads[I]).dataset['group'] = Key then TEl(Heads[I]).focus;
+    end));
+  Result.appendChild(Name);
+end;
+
 procedure LeaveRoom(R: TRoom); async; forward;
 procedure DeleteRoom(R: TRoom); async; forward;
 
@@ -145,6 +195,8 @@ var
   Head: TEl;
   Name: JSValue;
   Count: string;
+  Folded: boolean;
+  Waiting: double;
 
   procedure AddRoom(G: TGroup; R: TRoom);
   var
@@ -193,14 +245,28 @@ var
       A.appendChild(More);
     end;
     Nav.appendChild(A);
-    if not Quiet then Unread := Unread + R.mentions;
+  end;
+
+  // A folded group says on its heading what waits in it.
+  procedure AddWaiting(Head: TEl; Count: double);
+  var
+    Badge: TEl;
+  begin
+    if Count = 0 then Exit;
+    Badge := El('span', 'badge mention', String(JSValue(Count)));
+    if Count > 99 then Badge.textContent := '99+';
+    Badge.title := T('Mentions and private messages');
+    Head.appendChild(Badge);
   end;
 
   procedure AddGroup(G: TGroup);
   var
     Rooms: TJSArray;
     Head, Add, Extra: TEl;
-    Title: JSValue;
+    Title, Key: string;
+    R: TRoom;
+    Folded: boolean;
+    Waiting: double;
     J: NativeInt;
   begin
     Rooms := S.rooms.filter(G.test).filter(function(Room: JSValue; Index: NativeInt; All: TJSArray): boolean
@@ -208,12 +274,20 @@ var
         Result := (Words = '') or TJSString(TJSString(TRoom(Room).title).toLowerCase).includes(Words) or
           TJSString(TRoom(Room).slug).includes(Words);
       end);
-    Head := El('div', 'group');
     if Same(G.title, 'Channels') then Title := T('Channels')
     else if Same(G.title, 'Shelves') then Title := T('Shelves')
     else if Same(G.title, 'Benches') then Title := T('Benches')
+    else if Same(G.title, 'IRC relay (read only)') then Title := T('IRC relay (read only)')
     else Title := G.title;
-    Head.appendChild(El('span', '', Title));
+    Key := G.title;
+    if Truthy(G.key) then Key := String(G.key);
+    // words in the jump box look in a folded group all the same
+    Folded := (Words = '') and GroupFolded(Key, Truthy(G.closed));
+    Waiting := 0;
+    for J := 0 to Rooms.length - 1 do
+      if TRoom(Rooms[J]).notify <> 'none' then Waiting := Waiting + NumberOf(TRoom(Rooms[J]).mentions);
+    Head := GroupHead(Title, Key, Truthy(G.closed));
+    if Folded then AddWaiting(Head, Waiting);
     if Same(G.title, 'Channels') and (May('create-private') or May('create-channel')) then
     begin
       Add := IconButton('plus', T('Open a channel'));
@@ -230,7 +304,13 @@ var
     end;
     if (Rooms.length = 0) and not Truthy(G.always) then Exit;
     Nav.appendChild(Head);
-    for J := 0 to Rooms.length - 1 do AddRoom(G, TRoom(Rooms[J]));
+    Unread := Unread + Waiting;
+    for J := 0 to Rooms.length - 1 do
+    begin
+      R := TRoom(Rooms[J]);
+      // folded, only the channel shown is listed
+      if not Folded or (R.slug = S.room) then AddRoom(G, R);
+    end;
   end;
 
   procedure AddDm(D: TDm);
@@ -253,7 +333,6 @@ var
       end));
     A.appendChild(More);
     Nav.appendChild(A);
-    Unread := Unread + D.unread;
   end;
 
   procedure AddPeople;
@@ -311,13 +390,20 @@ begin
   Nav.replaceChildren;
   Unread := 0;
   List := TJSArray._of(Groups[0]).concat(Extras.groups, Groups.slice(1));
-  for I := 0 to List.length - 1 do AddGroup(TGroup(List[I]));
+  for I := 0 to List.length - 1 do
+    if Truthy(TGroup(List[I]).draw) then Unread := Unread + NumberOf(TGroup(List[I]).draw.call(TJSObject(List[I]), Nav, Words))
+    else AddGroup(TGroup(List[I]));
   if S.dms.length <> 0 then
   begin
-    Head := El('div', 'group');
-    Head.appendChild(El('span', '', T('Private')));
+    Folded := (Words = '') and GroupFolded('private');
+    Waiting := 0;
+    for I := 0 to S.dms.length - 1 do Waiting := Waiting + NumberOf(TDm(S.dms[I]).unread);
+    Head := GroupHead(T('Private'), 'private');
+    if Folded then AddWaiting(Head, Waiting);
     Nav.appendChild(Head);
-    for I := 0 to S.dms.length - 1 do AddDm(TDm(S.dms[I]));
+    for I := 0 to S.dms.length - 1 do
+      if not Folded or ((S.view = 'dm') and (S.dm = TDm(S.dms[I]).name)) then AddDm(TDm(S.dms[I]));
+    Unread := Unread + Waiting;
   end;
   // members found by name, after the channels and conversations: a new private chat
   if (Words <> '') and (PeopleFor = Words) and (People <> nil) then AddPeople;
@@ -479,12 +565,15 @@ begin
   end;
 
   Groups := TJSArray._of(
-    new(['title', 'Channels', 'sigil', '#', 'test',
-      function(R: JSValue; Index: NativeInt; All: TJSArray): boolean begin Result := TRoom(R).kind = 'channel'; end]),
+    new(['title', 'Channels', 'key', 'channels', 'sigil', '#', 'test',
+      function(R: JSValue; Index: NativeInt; All: TJSArray): boolean begin Result := (TRoom(R).kind = 'channel') and not Truthy(TRoom(R).bridge); end]),
+    // channels of an IRC network, shown here to read
+    new(['title', 'IRC relay (read only)', 'key', 'relay', 'sigil', '#', 'test',
+      function(R: JSValue; Index: NativeInt; All: TJSArray): boolean begin Result := Same(TRoom(R).bridge, 'irc'); end]),
     // a bench is the channel of a page: listed apart, and only the ones followed
-    new(['title', 'Benches', 'sigil', '', 'test',
+    new(['title', 'Benches', 'key', 'benches', 'closed', True, 'sigil', '', 'test',
       function(R: JSValue; Index: NativeInt; All: TJSArray): boolean begin Result := TRoom(R).kind = 'bench'; end]),
-    new(['title', 'Shelves', 'sigil', '~', 'test',
+    new(['title', 'Shelves', 'key', 'shelves', 'sigil', '~', 'test',
       function(R: JSValue; Index: NativeInt; All: TJSArray): boolean begin Result := TRoom(R).kind = 'shelf'; end]));
 
   Find('#jump').addEventListener('input', TJSRawEventHandler(procedure(E: TJSEvent)

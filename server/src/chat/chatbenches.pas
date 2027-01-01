@@ -145,7 +145,8 @@ begin
     SQL := SQL + ' AND m.room_id = ' + IntToStr(RoomId)
   else
     // the site's own bulletins are not talk
-    SQL := SQL + ' AND m.created > ' + SqlAgo('30', suDay);
+    // nor is a busy channel of another network this site's
+    SQL := SQL + ' AND r.bridge = '''' AND m.created > ' + SqlAgo('30', suDay);
   SQL := SQL + ' ORDER BY m.id DESC LIMIT ' + IntToStr(Count);
   Items := TJSONArray.Create;
   Answer := TJSONObject.Create(['messages', Items, 'here', Here(RoomId)]);

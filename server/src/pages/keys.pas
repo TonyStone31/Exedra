@@ -459,6 +459,19 @@ begin
   else await(SetupKeys(Answer['name'], Password));
 end;
 
+// What My IRC keeps in this browser is the member's: text not sent yet and
+// names of accounts.
+procedure ForgetIrc(Store: TJSStorage);
+var
+  Key: string;
+begin
+  try
+    for Key in TJSObject.keys(TJSObject(JSValue(Store))) do
+      if TJSString(Key).startsWith('myirc-') then Store.removeItem(Key);
+  except
+  end;
+end;
+
 procedure SignOut; async;
 var
   Reg, Sub: JSValue;
@@ -480,6 +493,8 @@ begin
   except
   end;
   await(Post('/api/signout', TJSObject.new));
+  ForgetIrc(window.sessionStorage);
+  ForgetIrc(window.localStorage);
   try
     await(KeyStore('readwrite', function(S: TStore): TStoreRequest
       begin

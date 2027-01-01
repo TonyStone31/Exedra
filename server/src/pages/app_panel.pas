@@ -44,7 +44,8 @@ begin
   Head.appendChild(Close);
   Panel.appendChild(Head);
   Body.classList.add('withpanel');
-  LayerOpened;
+  // one that opened beside the chat by itself is no step for the back button
+  if not Truthy(Cls) or not TJSString(Cls).includes('resting') then LayerOpened;
   Result := Panel;
 end;
 

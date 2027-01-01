@@ -16,7 +16,7 @@ function PageTitle(const Page: string; MaxLen: integer): string;
 implementation
 
 uses
-  SiteFetch, Classes, SysUtils, StrUtils, Variants, fpjson, fphttpclient, netdb, URIParser, sha1, SiteDb, SiteSql,
+  SiteFetch, Classes, SysUtils, StrUtils, Variants, fpjson, fphttpclient, URIParser, sha1, SiteDb, SiteSql,
   ChatMessages, ChatPrivate, SiteGuard;
 
 const

@@ -135,6 +135,7 @@ order their `:names` first appear in the statement.
 | `sitephoto` | takes location and other camera data out of uploaded pictures |
 | `sitescan` | virus scanning of what members send |
 | `sitefetch` | fetching an address a stranger gave, safely |
+| `sitenames` | names and addresses of hosts: FPC's `netdb` on Unix, Windows' own lookup there |
 | `sitemail`, `sitenotices` | mail from the site; notices to a member |
 | `sitebell`, `sitelive` | telling open pages something changed, over a WebSocket at `/api/live` (the same address asked with a plain GET is the corner chat's, in `chat/chatbenches.pas`) |
 | `siteguard`, `siteguardrules`, `sitehttpguard`, `sitecgiguard` | keeping probing machines out, limits, blocks |
@@ -169,6 +170,11 @@ only in the server program.
 | `chatprivate` | private conversations between two members, encrypted in the browser |
 | `chatcommands` | the `/commands` typed in a message box |
 | `chatirc` | an IRC server on the same rooms and members |
+| `chatbridge` | channels of another IRC network, read into channels here: a thread for each network, and the admin page's Bridges tab |
+| `myirc` | My IRC: a member's own IRC client; its tables, settings, requests and commands |
+| `myirclinks` | the connections of My IRC: one thread reads and writes them all, short ones open them |
+| `myirccerts` | logging in to an IRC network with a certificate the site makes |
+| `myircwords` | nicks, line length, mentions and masked passwords, without a connection |
 | `chatpush`, `chatmissed` | notifications to a closed page; mail about what a member missed |
 | `chatpreviews` | a line about the first link in a message |
 | `chatbenches` | benches: a channel for a page, the corner chat on this site's pages and on other sites' |
@@ -228,6 +234,7 @@ JavaScript.
 | `side.js` | the left column every module shares, and small helpers (`Side.el`, `Side.icon`) |
 | `app.js` | the site's page: account, profiles, the admin page's frame. It exports its helpers as `window.Chat`, a name kept from when the chat was all there was; the admin scripts use it with the chat off too |
 | `chat.js` | the chat, which adds itself to `app.js` |
+| `myirc.js` | My IRC, a part of the same page: it uses the chat's list, side panel, menu and message box, and is loaded only for members who may use it |
 | `reactions.js` | reactions as the chat and the forum both show them: the chips, who gave one, the emoji to pick from |
 | `emoji-names.js` | emoji typed by name (`:thu` offers 👍), for the chat's message boxes and the editor alike: it finds the name being typed and the emoji that fit, from the list in `emoji-names.txt` |
 | `live.js`, `embed.js`, `live-embed.js` | the corner chat on a page (it loads its own `live.css`); the one line that puts it on another site's pages (with `live-embed.css` for its colors there); the corner chat as one plain script, which is what `embed.js` loads there |

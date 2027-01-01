@@ -99,7 +99,7 @@ procedure RemoveUploadTemps(const Names: TUploadTemps);
 implementation
 
 uses
-  Classes, SysUtils, StrUtils, DateUtils, Variants, httproute, httpprotocol, netdb, sockets, SiteDb, SiteSql, SiteUsers,
+  Classes, SysUtils, StrUtils, DateUtils, Variants, httproute, httpprotocol, sockets, SiteDb, SiteNames, SiteSql, SiteUsers,
   SiteRoles, SiteAdmin, SiteGuardRules, SiteStats, SiteWords, SiteCrawlers;
 
 threadvar

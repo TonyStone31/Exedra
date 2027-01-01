@@ -3904,8 +3904,8 @@ rtl.module("Admin_Site",["System","JS","Web","Admin_List"],function () {
     Box.appendChild(pas.Admin_List.C.el("p","hint",window.t("Each module can be on or off. A module that is off has no pages and no entries here; what it holds is kept.")));
     Cards = pas.Admin_List.C.el("div","part-cards");
     Box.appendChild(Cards);
-    Names = pas.JS.New(["chat",window.t("Chat"),"wiki",window.t("Wiki"),"forum",window.t("Forum")]);
-    Fronts = pas.JS.New(["chat","/","wiki","/wiki","forum","/forum"]);
+    Names = pas.JS.New(["chat",window.t("Chat"),"wiki",window.t("Wiki"),"forum",window.t("Forum"),"myirc",window.t("My IRC")]);
+    Fronts = pas.JS.New(["chat","/","wiki","/wiki","forum","/forum","myirc","/my-irc"]);
     List = new Array();
     if (Switches.length > 0) {
       for (var $l1 = 0, $end1 = Switches.length - 1; $l1 <= $end1; $l1++) {
@@ -4683,6 +4683,185 @@ rtl.module("Admin_Chat",["System","JS","Web","Admin_List"],function () {
     First = Show();
     First.catch(pas.Admin_List.C["failed"]);
   };
+  this.AdminBridges = function (Box) {
+    var Body = null;
+    var Again = null;
+    var First = undefined;
+    function Input(Kind, Words, Hint, Now) {
+      var Result = null;
+      Result = pas.Admin_List.C.el("input");
+      Result["type"] = Kind;
+      if (Kind === "checkbox") {
+        Result["checked"] = Boolean(Now)}
+       else Result["value"] = Now;
+      Result["placeholder"] = Hint;
+      Result.setAttribute("aria-label",Words);
+      Result.title = Words;
+      return Result;
+    };
+    function Tick(Field, Words) {
+      var Result = null;
+      Result = pas.Admin_List.C.el("label","aslabel","");
+      Result.append(Field," " + Words);
+      return Result;
+    };
+    function OnOff(Field) {
+      var Result = "";
+      if (Boolean(Field["checked"])) {
+        Result = "1"}
+       else Result = "0";
+      return Result;
+    };
+    function Press(Words, Bad, Path, Ask, Fields) {
+      var Result = null;
+      var Button = null;
+      async function Click(E) {
+        if ((Ask !== "") && !window.confirm(Ask)) return;
+        Button["disabled"] = true;
+        try {
+          pas.Admin_List.C.toast(await pas.Admin_List.C.post(Path,Fields()));
+          await Show();
+        } catch ($e) {
+          pas.Admin_List.C.failed($e);
+        };
+        Button["disabled"] = false;
+      };
+      if (Bad) {
+        Button = pas.Admin_List.C.el("button","danger",Words)}
+       else Button = pas.Admin_List.C.el("button","",Words);
+      Button["type"] = "button";
+      Button.addEventListener("click",Click);
+      Result = Button;
+      return Result;
+    };
+    function Row(Cells) {
+      var Result = null;
+      var Td = null;
+      var N = 0;
+      Result = pas.Admin_List.C.el("tr");
+      for (var $l = 0, $end = Cells.length - 1; $l <= $end; $l++) {
+        N = $l;
+        Td = pas.Admin_List.C.el("td");
+        Td.appendChild(Cells[N]);
+        Result.appendChild(Td);
+      };
+      return Result;
+    };
+    function ChannelRow(Bridge, Channel) {
+      var Result = null;
+      var Remote = null;
+      var Room = null;
+      var Open = null;
+      var Tools = null;
+      var Known = false;
+      var Save = "";
+      Known = Boolean(Channel["id"]);
+      Remote = Input("text",window.t("Channel on IRC"),"#channel",pas.Admin_List.Either(Channel["remote"],""));
+      Room = Input("text",window.t("Channel here"),window.t("channel-here"),pas.Admin_List.Either(Channel["room"],""));
+      Remote["readOnly"] = Known;
+      Room["readOnly"] = Known;
+      Open = Input("checkbox",window.t("Everyone can read it here"),"",Channel["open"]);
+      if (!Known) {
+        Save = window.t("Add")}
+       else if (Boolean(Channel["held"])) {
+        Save = window.t("Join again")}
+       else Save = window.t("Save");
+      Tools = pas.Admin_List.C.el("span","tools","");
+      Tools.appendChild(Press(Save,false,"/api/admin/bridge/channel","",function () {
+        var Result = null;
+        Result = pas.JS.New(["id",pas.Admin_List.Either(Channel["id"],0),"bridge",Bridge["id"],"remote",Remote["value"],"room",Room["value"],"open",OnOff(Open)]);
+        return Result;
+      }));
+      if (Known) Tools.appendChild(Press(window.t("Remove"),true,"/api/admin/bridge/channel/delete",window.t("Stop showing %s here? The channel and what was said in it stay.",Channel["remote"]),function () {
+        var Result = null;
+        Result = pas.JS.New(["id",Channel["id"]]);
+        return Result;
+      }));
+      Result = Row(Array.of(Remote,Room,Tick(Open,window.t("everyone can read it")),pas.Admin_List.C.el("span","dim",pas.Admin_List.Either(Channel["state"],"")),Tools));
+      return Result;
+    };
+    function AddBridge(Bridge) {
+      var Name = null;
+      var Host = null;
+      var Port = null;
+      var Nick = null;
+      var Password = null;
+      var Active = null;
+      var Table = null;
+      var Wrap = null;
+      var Tools = null;
+      var Channels = null;
+      var N = 0;
+      var Known = false;
+      var Hint = "";
+      Known = Boolean(Bridge["id"]);
+      if (Known) {
+        Body.appendChild(pas.Admin_List.C.el("h2","",Bridge["name"]))}
+       else Body.appendChild(pas.Admin_List.C.el("h2","",window.t("Add a network")));
+      if (Known) Body.appendChild(pas.Admin_List.C.el("p","hint",pas.Admin_List.Either(Bridge["state"],window.t("Not connected yet"))));
+      Name = Input("text",window.t("Name"),window.t("Name"),pas.Admin_List.Either(Bridge["name"],"Libera.Chat"));
+      Host = Input("text",window.t("Server"),window.t("Server"),pas.Admin_List.Either(Bridge["host"],"irc.libera.chat"));
+      Port = Input("number",window.t("Port, with TLS"),"6697",pas.Admin_List.Either(Bridge["port"],6697));
+      Nick = Input("text",window.t("Nick of the relay's own account"),window.t("Nick"),pas.Admin_List.Either(Bridge["nick"],""));
+      if (Boolean(Bridge["has_password"])) {
+        Hint = window.t("Password (kept)")}
+       else Hint = window.t("Password");
+      Password = Input("password",window.t("Password of the relay's own account"),Hint,"");
+      Password.setAttribute("autocomplete","new-password");
+      Active = Input("checkbox",window.t("Connected"),"",!Known || Boolean(Bridge["active"]));
+      Tools = pas.Admin_List.C.el("span","tools","");
+      Tools.appendChild(Press(window.t("Save"),false,"/api/admin/bridge","",function () {
+        var Result = null;
+        Result = pas.JS.New(["id",pas.Admin_List.Either(Bridge["id"],0),"name",Name["value"],"host",Host["value"],"port",Port["value"],"nick",Nick["value"],"password",Password["value"],"active",OnOff(Active)]);
+        return Result;
+      }));
+      if (Known) Tools.appendChild(Press(window.t("Remove"),true,"/api/admin/bridge/delete",window.t("Remove %s? The channels here and what was said in them stay.",Bridge["name"]),function () {
+        var Result = null;
+        Result = pas.JS.New(["id",Bridge["id"]]);
+        return Result;
+      }));
+      Wrap = pas.Admin_List.C.el("div","gridwrap");
+      Table = pas.Admin_List.C.el("table","grid bridgegrid");
+      Table.appendChild(Row(Array.of(Name,Host,Port,Nick,Password,Tick(Active,window.t("on")),Tools)));
+      Wrap.appendChild(Table);
+      Body.appendChild(Wrap);
+      if (!Known) return;
+      Wrap = pas.Admin_List.C.el("div","gridwrap");
+      Table = pas.Admin_List.C.el("table","grid bridgegrid");
+      Channels = Bridge["channels"];
+      for (var $l = 0, $end = Channels.length - 1; $l <= $end; $l++) {
+        N = $l;
+        Table.appendChild(ChannelRow(Bridge,Channels[N]));
+      };
+      Table.appendChild(ChannelRow(Bridge,new Object()));
+      Wrap.appendChild(Table);
+      Body.appendChild(Wrap);
+    };
+    async function Show() {
+      var Result = undefined;
+      var List = null;
+      var N = 0;
+      List = await pas.Admin_List.C.get("/api/admin/bridges");
+      Body.replaceChildren();
+      for (var $l = 0, $end = List.length - 1; $l <= $end; $l++) {
+        N = $l;
+        AddBridge(List[N]);
+      };
+      AddBridge(new Object());
+      return Result;
+    };
+    Body = pas.Admin_List.C.el("div");
+    Again = pas.Admin_List.C.el("button","",window.t("Refresh"));
+    Again["type"] = "button";
+    Again.addEventListener("click",function (E) {
+      var Asked = undefined;
+      Asked = Show();
+      Asked.catch(pas.Admin_List.C["failed"]);
+    });
+    Box.append(pas.Admin_List.C.el("p","hint",window.t("Shows channels of an IRC network here, to read. Nothing written here goes there. Give the relay an account of its own on the network, and ask the operators of a channel before you add it.")),Again,Body);
+    First = Show();
+    First.catch(pas.Admin_List.C["failed"]);
+  };
 });
 rtl.module("Admin_Members",["System","JS","Web","Admin_List"],function () {
   "use strict";
@@ -5337,6 +5516,7 @@ rtl.module("AdminPage",["System"],function () {
         pas.Admin_Chat.AdminChannels(Box,Data);
       },undefined,undefined,"Chat");
       if ((Lit.indexOf("chat") >= 0) && Can("manage-private")) Tab("Private",pas.Admin_Chat.AdminPrivate,undefined,undefined,"Chat");
+      if ((Lit.indexOf("chat") >= 0) && Can("manage-bridges")) Tab("Bridges",pas.Admin_Chat.AdminBridges,window.t("Bridges"),undefined,"Chat");
       I = 0;
       while (I < Tabs.length) {
         Extra = Tabs[I];

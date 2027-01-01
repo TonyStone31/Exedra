@@ -159,8 +159,8 @@ begin
   Box.appendChild(C.el('p', 'hint', T('Each module can be on or off. A module that is off has no pages and no entries here; what it holds is kept.')));
   Cards := C.el('div', 'part-cards');
   Box.appendChild(Cards);
-  Names := new(['chat', T('Chat'), 'wiki', T('Wiki'), 'forum', T('Forum')]);
-  Fronts := new(['chat', '/', 'wiki', '/wiki', 'forum', '/forum']);
+  Names := new(['chat', T('Chat'), 'wiki', T('Wiki'), 'forum', T('Forum'), 'myirc', T('My IRC')]);
+  Fronts := new(['chat', '/', 'wiki', '/wiki', 'forum', '/forum', 'myirc', '/my-irc']);
   List := TJSArray.new;
   if Switches.length > 0 then
     for I := 0 to Switches.length - 1 do

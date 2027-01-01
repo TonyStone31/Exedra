@@ -38,6 +38,9 @@ procedure RegisterLoadHook(Hook: TLoadHook);
 procedure Touch(MessageId: integer; Fresh: boolean = False);
 { Re is the message this one answers, 0 for none. }
 function AddMessage(const Room: TRoom; Parent, UserId: integer; const Author, Body, Files: string; Re: integer = 0): integer;
+{ What someone said on another network, shown as they typed it: no Markdown,
+  and a name in it is no member's or channel's here. }
+procedure AddRelayed(const Room: TRoom; const Author, Text: string; Action: boolean);
 { Messages as JSON.  Where follows the joins and the WHERE of the query. }
 function LoadMessages(const Where: string; const Values: array of variant; const Me: TMember): TJSONArray;
 { The week's messages with the most reactions. }
@@ -122,7 +125,7 @@ end;
 function MessageColumns: string;
 begin
   Result := 'SELECT m.id, r.slug, m.parent_id, m.user_id, COALESCE(u.name, m.author), u.avatar, u.roles,' + ' m.body, m.html, ' +
-    IsoTime('m.created') + ', m.edited, m.deleted, m.pinned, m.reply_count, ' + IsoTime('m.last_reply') + ', m.rev, m.re_id' +
+    IsoTime('m.created') + ', m.edited, m.deleted, m.pinned, m.reply_count, ' + IsoTime('m.last_reply') + ', m.rev, m.re_id, r.bridge' +
     ' FROM messages m JOIN rooms r ON r.id = m.room_id LEFT JOIN users u ON u.id = m.user_id ';
 end;
 
@@ -187,7 +190,10 @@ begin
       Item := TJSONObject.Create(['id', Fields[0].AsInteger, 'room', Fields[1].AsString, 'parent', Fields[2].AsInteger, 'uid',
         Fields[3].AsInteger, 'name', Fields[4].AsString, 'avatar', AvatarUrl(Fields[5].AsString), 'badge', BadgeIn(Fields[6].AsString, 'chat'),
         'at', Fields[9].AsString, 'edited', Fields[10].AsInteger = 1, 'deleted', Deleted, 'pinned', Fields[12].AsInteger = 1, 'replies',
-        Fields[13].AsInteger, 'last_reply', Fields[14].AsString, 'rev', Fields[15].AsLargeInt, 'mentions_me', False, 'ignored', Pos(',' + Fields[3].AsString + ',', Ignored) > 0]);
+        Fields[13].AsInteger, 'last_reply', Fields[14].AsString, 'rev', Fields[15].AsLargeInt, 'mentions_me', False, 'ignored', not Fields[3].IsNull and (Pos(',' + Fields[3].AsString + ',', Ignored) > 0)]);
+      // said on another network: the name is nobody's here
+      if Fields[3].IsNull and (Fields[17].AsString <> '') then
+        Item.Add('via', Fields[17].AsString);
       if Deleted then
       begin
         Item.Add('body', '');
@@ -273,12 +279,12 @@ begin
   Result := TJSONArray.Create;
   if Me.Id = 0 then
   begin
-    with Query('SELECT slug, kind, title, topic, avatar FROM rooms WHERE kind = ''channel''' + ' AND archived = 0 AND private = 0 ORDER BY id', []) do
+    with Query('SELECT slug, kind, title, topic, avatar, bridge FROM rooms WHERE kind = ''channel''' + ' AND archived = 0 AND private = 0 ORDER BY id', []) do
     try
       while not EOF do
       begin
         Result.Add(TJSONObject.Create(['slug', Fields[0].AsString, 'kind', Fields[1].AsString, 'title', Fields[2].AsString, 'topic',
-          Fields[3].AsString, 'private', False, 'unread', 0, 'mentions', 0, 'avatar', AvatarUrl(Fields[4].AsString)]));
+          Fields[3].AsString, 'private', False, 'unread', 0, 'mentions', 0, 'avatar', AvatarUrl(Fields[4].AsString), 'bridge', Fields[5].AsString]));
         Next;
       end;
     finally
@@ -308,7 +314,7 @@ begin
       Free;
     end;
 
-    with Query('SELECT r.id, r.slug, r.kind, r.title, r.topic, r.private, f.last_read_id, r.last_message_id, r.avatar, r.owner_id, f.notify' +
+    with Query('SELECT r.id, r.slug, r.kind, r.title, r.topic, r.private, f.last_read_id, r.last_message_id, r.avatar, r.owner_id, f.notify, r.bridge' +
         ' FROM follows f JOIN rooms r ON r.id = f.room_id WHERE f.user_id = :u AND r.archived = 0' + BannedSees +
         ' ORDER BY r.kind <> ''channel'', r.kind = ''shelf'', ' + SqlIf('r.kind = ''channel''', 'r.id', '0') + ',' + ' r.last_talk DESC LIMIT 300', [Me.Id]) do
     try
@@ -317,7 +323,7 @@ begin
         // owner: this member opened it, so the sidebar can offer to delete a private one
         Item := TJSONObject.Create(['slug', Fields[1].AsString, 'kind', Fields[2].AsString, 'title', Fields[3].AsString, 'topic',
           Fields[4].AsString, 'private', Fields[5].AsInteger = 1, 'mentions', StrToIntDef(Mentions.Values[Fields[0].AsString], 0), 'avatar',
-          AvatarUrl(Fields[8].AsString), 'owner', Fields[9].AsInteger = Me.Id, 'notify', NotifyWord(Fields[10].AsInteger)]);
+          AvatarUrl(Fields[8].AsString), 'owner', Fields[9].AsInteger = Me.Id, 'notify', NotifyWord(Fields[10].AsInteger), 'bridge', Fields[11].AsString]);
         // Rooms nothing new was said in cost nothing more.
         if Fields[7].AsInteger > Fields[6].AsInteger then
           Item.Add('unread', -Fields[0].AsInteger)   // counted below
@@ -835,28 +841,18 @@ begin
   end;
 end;
 
-function AddMessage(const Room: TRoom; Parent, UserId: integer; const Author, Body, Files: string; Re: integer): integer;
-var
-  Members, Rooms: TStringList;
-  Html: string;
+{ Keeps a message whose HTML is made, and tells whom it names. }
+function StoreMessage(const Room: TRoom; Parent, UserId: integer; const Author, Body, Html, Files: string; Re: integer; Members, Rooms: TStrings): integer;
 begin
-  Members := TStringList.Create;
-  Rooms := TStringList.Create;
-  try
-    Html := RenderText(Body, @MemberExists, @RoomExists, Members, Rooms);
-    Exec('INSERT INTO messages (room_id, parent_id, user_id, author, body, html, re_id, rev) VALUES' + ' (:r, :p, :u, :a, :b, :h, :e, ' +
-      RevNow + ')', [Room.Id, IdOrNull(Parent), IdOrNull(UserId), Author, Body, Html, IdOrNull(Re)]);
-    Result := LastId;
-    SearchChanged('chat', IntToStr(Result));
-    if Parent = 0 then
-      Exec('INSERT INTO message_rooms (room_id, message_id, rev) SELECT :r, id, rev FROM messages' + ' WHERE id = :m', [Room.Id, Result]);
-    AddAnswered(Members, Room, Parent, Re);
-    // Naming a room in a reply does not pull the reply out of its thread.
-    NoteNames(Result, UserId, Members, Rooms, (Parent = 0) and not Room.Private);
-  finally
-    Rooms.Free;
-    Members.Free;
-  end;
+  Exec('INSERT INTO messages (room_id, parent_id, user_id, author, body, html, re_id, rev) VALUES' + ' (:r, :p, :u, :a, :b, :h, :e, ' +
+    RevNow + ')', [Room.Id, IdOrNull(Parent), IdOrNull(UserId), Author, Body, Html, IdOrNull(Re)]);
+  Result := LastId;
+  SearchChanged('chat', IntToStr(Result));
+  if Parent = 0 then
+    Exec('INSERT INTO message_rooms (room_id, message_id, rev) SELECT :r, id, rev FROM messages' + ' WHERE id = :m', [Room.Id, Result]);
+  AddAnswered(Members, Room, Parent, Re);
+  // Naming a room in a reply does not pull the reply out of its thread.
+  NoteNames(Result, UserId, Members, Rooms, (Parent = 0) and not Room.Private);
   if Files <> '' then
     AttachFiles(Result, Room.Id, UserId, Files, 'message');
   RunMessageHooks(Result, Body);
@@ -877,6 +873,49 @@ begin
     if UserId > 0 then
       Exec('UPDATE follows SET last_read_id = :m WHERE user_id = :u AND room_id = :r', [Result, UserId, Room.Id]);
     Touch(Result, True);
+  end;
+end;
+
+function AddMessage(const Room: TRoom; Parent, UserId: integer; const Author, Body, Files: string; Re: integer): integer;
+var
+  Members, Rooms: TStringList;
+  Html: string;
+begin
+  Members := TStringList.Create;
+  Rooms := TStringList.Create;
+  try
+    Html := RenderText(Body, @MemberExists, @RoomExists, Members, Rooms);
+    Result := StoreMessage(Room, Parent, UserId, Author, Body, Html, Files, Re, Members, Rooms);
+  finally
+    Rooms.Free;
+    Members.Free;
+  end;
+end;
+
+procedure AddRelayed(const Room: TRoom; const Author, Text: string; Action: boolean);
+var
+  Nobody: TStringList;
+  Body, Html: string;
+begin
+  // only where such words belong, whatever the number means by now
+  if (Room.Id = 0) or (Room.Bridge = '') or (Author = '') or (Text = '') then
+    Exit;
+  Nobody := TStringList.Create;
+  try
+    // an action is kept as /me keeps one here
+    if Action then
+    begin
+      Body := '*' + Author + ' ' + Text + '*';
+      Html := '<p><em>' + LinkedText(Author + ' ' + Text) + '</em></p>';
+    end
+    else
+    begin
+      Body := Text;
+      Html := '<p>' + LinkedText(Text) + '</p>';
+    end;
+    StoreMessage(Room, 0, 0, Copy(Author, 1, 40), Body, Html, '', 0, Nobody, Nobody);
+  finally
+    Nobody.Free;
   end;
 end;
 
@@ -955,6 +994,8 @@ begin
       Why := SiteWords.Say('That thread is gone.')
     else if Room.Archived then
       Why := SiteWords.Say('This channel is archived.')
+    else if Room.Bridge <> '' then
+      Why := CanStart(Me, Room)
     else if not RoomCan(Me, 'post', Room) then
       Why := SiteWords.Say('Posting is not open to you here.')
     // a closed channel: replies are for who may start a message there
@@ -1237,7 +1278,7 @@ end;
 
 function TopicCommand(const Me: TMember; const Room: TRoom; Parent: integer; const Args: string): TCommandResult;
 begin
-  if not RoomCan(Me, 'set-topic', Room) then
+  if not RoomCan(Me, 'set-topic', Room) or (Room.Bridge <> '') then
     Exit(CommandResult('', SiteWords.Say('Only the channel''s owner or a moderator changes its topic.')));
   Exec('UPDATE rooms SET topic = :t WHERE id = :r', [Copy(Args, 1, 500), Room.Id]);
   Result := CommandResult('changed the topic: ' + Args, '');
@@ -1261,7 +1302,7 @@ begin
   Ids := TStringList.Create;
   Bodies := TStringList.Create;
   try
-    with Query('SELECT id, body FROM messages WHERE deleted = 0 AND body LIKE ''%```%''', []) do
+    with Query('SELECT id, body FROM messages WHERE deleted = 0 AND body LIKE ''%```%'' AND room_id NOT IN (SELECT id FROM rooms WHERE bridge <> '''')', []) do
     try
       while not EOF do
       begin

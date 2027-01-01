@@ -81,7 +81,7 @@ end;
 
 function RenderMessage(M: TMsg; InThread: boolean): TEl;
 var
-  Node, Gutter, More, Content, Head, Time, Text, Show, Line: TEl;
+  Node, Gutter, More, Content, Head, Time, Text, Show, Line, Via: TEl;
   A: TJSHTMLAnchorElement;
   At: TJSDate;
   Badge: TBadge;
@@ -92,8 +92,8 @@ begin
   Node.dataset['id'] := String(JSValue(M.id));
   Node.dataset['at'] := M.at;
   Node.dataset['name'] := M.name;
-  if not M.uid then Node.classList.add('system');
-  if M.name = Me.name then Node.classList.add('mine');
+  if not Truthy(M.uid) and not Truthy(M.via) then Node.classList.add('system');
+  if (M.name = Me.name) and Truthy(M.uid) then Node.classList.add('mine');
   if M.mentions_me then Node.classList.add('mention');
   if M.deleted then Node.classList.add('deleted');
   if Truthy(M.replies) and not InThread then Node.classList.add('hasthread');
@@ -105,6 +105,7 @@ begin
     A.appendChild(Avatar(M.name, M.avatar));
     Gutter.appendChild(A);
   end
+  else if Truthy(M.via) then Gutter.appendChild(Avatar(M.name, ''))
   else Gutter.appendChild(Avatar(M.name, '', 'bot'));
   At := TJSDate.new(M.at);
   if not M.deleted then
@@ -127,6 +128,12 @@ begin
   if M.uid then Head.appendChild(Link('/u/' + Enc(M.name), 'who', M.name))
   else Head.appendChild(El('b', 'who', M.name));
   if M.badge then Head.appendChild(El('span', 'role', M.badge));
+  if Truthy(M.via) then
+  begin
+    Via := El('span', 'role', 'IRC');
+    Via.title := T('Said on IRC. This is a nick there, not a member here.');
+    Head.appendChild(Via);
+  end;
   for I := 0 to Extras.badges.length - 1 do
   begin
     Badge := TBadge(Extras.badges[I]);

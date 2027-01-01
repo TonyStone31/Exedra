@@ -64,8 +64,13 @@ rtl.module("app_helpers",["System","JS","Web"],function () {
   this.Get = async function (Url) {
     var Result = undefined;
     var Answer = null;
+    var Why = null;
     Answer = await window.fetch(Url);
-    if (!Answer.ok) throw new Error(await Answer.text());
+    if (!Answer.ok) {
+      Why = new Error(await Answer.text());
+      Why["status"] = Answer.status;
+      throw Why;
+    };
     Result = Answer.json();
     return Result;
   };
@@ -96,6 +101,7 @@ rtl.module("app_helpers",["System","JS","Web"],function () {
     Words = Err["message"];
     if (!Boolean(Words)) Words = String(Err);
     $mod.Remember("shown: " + ("" + Words));
+    if (pas.JS.jsInstanceOf(Err,window["TypeError"]) && (new RegExp("fetch|network|load failed","i")).test("" + Words)) Words = window.t("The server cannot be reached. Try again in a moment.");
     $mod.Toast(Words,"bad");
   };
   this.Clock = function (At) {
@@ -186,6 +192,7 @@ rtl.module("app_helpers",["System","JS","Web"],function () {
     $mod.Me.readReceipts = Got["read_receipts"];
     $mod.Me.prefs = Got["prefs"];
     $mod.Me.password = Got["password"];
+    if (Boolean(Got["files"])) $mod.Me.files = Got["files"];
     $mod.Me.closedNames = Got["closed_names"];
     if (Boolean(Got["reactions"])) $mod.Me.reactions = Got["reactions"];
     return Result;
@@ -263,6 +270,118 @@ rtl.module("app_helpers",["System","JS","Web"],function () {
         Root.style.removeProperty("--shown-height");
         Root.style.removeProperty("--shown-top");
       };
+    };
+  };
+},[]);
+rtl.module("app_menu",["System","JS","Web","app_helpers"],function () {
+  "use strict";
+  var $mod = this;
+  var $impl = $mod.$impl;
+  this.PopMenu = function (Anchor, Items, Options) {
+    var Asked = null;
+    var Box = null;
+    var Cls = "";
+    var I = 0;
+    function Add(Item) {
+      var B = null;
+      B = pas.app_helpers.El("button",Item[3],undefined);
+      B.type = "button";
+      if (Boolean(Item[2])) B.appendChild(pas.app_helpers.Icon(Item[2]));
+      B.appendChild(pas.app_helpers.El("span","",Item[0]));
+      B.addEventListener("click",function (E) {
+        $mod.CloseMenu();
+        Item[1].call(Item);
+      });
+      Box.appendChild(B);
+    };
+    if (Boolean(Options)) {
+      Asked = Options}
+     else Asked = new Object();
+    if (($impl.Menu !== null) && ($impl.Button === Anchor) && !Boolean(Asked.x)) {
+      $mod.CloseMenu();
+      return;
+    };
+    $mod.CloseMenu();
+    Cls = "popmenu";
+    if (Boolean(Asked.cls)) Cls = "" + Asked.cls;
+    $impl.Menu = pas.app_helpers.El("nav",Cls,undefined);
+    $impl.Menu.tabIndex = -1;
+    if (Boolean(Asked.head)) $impl.Menu.appendChild(Asked.head);
+    Box = $impl.Menu;
+    if (Cls === "msgmenu") {
+      Box = pas.app_helpers.El("div","items",undefined);
+      $impl.Menu.appendChild(Box);
+    };
+    for (var $l = 0, $end = Items.length - 1; $l <= $end; $l++) {
+      I = $l;
+      Add(Items[I]);
+    };
+    $impl.Button = Anchor;
+    document.body.appendChild($impl.Menu);
+    $impl.Place(Anchor,Asked);
+    $impl.Menu.addEventListener("keydown",$impl.KeyPressed);
+    $impl.Fresh = true;
+    window.setTimeout(function () {
+      $impl.Fresh = false;
+    },0);
+    $impl.Menu["focus"].call($impl.Menu,pas.JS.New(["preventScroll",true]));
+  };
+  this.CloseMenu = function () {
+    if ($impl.Menu !== null) $impl.Menu.remove();
+    $impl.Menu = null;
+    $impl.Button = null;
+  };
+  this.StartMenu = function () {
+    document.addEventListener("click",function (E) {
+      if (($impl.Menu !== null) && !$impl.Fresh && !$impl.Menu.contains(E.target)) $mod.CloseMenu();
+    });
+  };
+  $mod.$implcode = function () {
+    $impl.Menu = null;
+    $impl.Button = null;
+    $impl.Fresh = false;
+    $impl.Place = function (Anchor, Options) {
+      var R = null;
+      var Left = 0.0;
+      var Top = 0.0;
+      var Shown = 0.0;
+      if (Boolean(window.visualViewport)) {
+        Shown = window.visualViewport.height}
+       else Shown = window.innerHeight;
+      R = Anchor.getBoundingClientRect();
+      Left = R.left;
+      Top = R.bottom + 4;
+      if (Boolean(Options.x)) {
+        Left = Number(Options.x);
+        Top = Math.min(Number(Options.y),Shown - 8 - $impl.Menu.offsetHeight);
+      } else if ((Top + $impl.Menu.offsetHeight) > (Shown - 4)) Top = R.top - 4 - $impl.Menu.offsetHeight;
+      Left = Math.max(8,Math.min(Left,window.innerWidth - $impl.Menu.offsetWidth - 8));
+      $impl.Menu.style.setProperty("left","" + Left + "px");
+      $impl.Menu.style.setProperty("top","" + Math.max(4,Top) + "px");
+    };
+    $impl.KeyPressed = function (E) {
+      var List = null;
+      var At = 0;
+      var Key = "";
+      var Back = null;
+      Key = E.key;
+      if (Key === "Escape") {
+        E.stopPropagation();
+        Back = $impl.Button;
+        $mod.CloseMenu();
+        if (Back !== null) Back.focus();
+        return;
+      };
+      if ((Key !== "ArrowDown") && (Key !== "ArrowUp")) return;
+      E.preventDefault();
+      List = Array.from($impl.Menu.querySelectorAll("button"));
+      At = List.indexOf(document.activeElement);
+      if (Key === "ArrowDown") {
+        At = (At + 1) % List.length}
+       else if (At <= 0) {
+        At = List.length - 1}
+       else At -= 1;
+      List[At].focus();
     };
   };
 },[]);
@@ -897,10 +1016,17 @@ rtl.module("app_admin",["System","JS","Web","weborworker","app_helpers"],functio
     var Result = undefined;
     if (!$impl.Scripts.has(Src)) $impl.Scripts.set(Src,new Promise(function (Resolve, Reject) {
       var Script = null;
-      Script = pas.app_helpers.El("script",undefined,undefined);
-      if (Object.is($impl.ScriptVersion,null)) {
-        Script.src = "" + Src}
-       else Script.src = "" + Src + "?v=" + pas.app_helpers.Enc($impl.ScriptVersion);
+      var Address = "";
+      Address = "" + Src;
+      if (!Object.is($impl.ScriptVersion,null)) Address = Address + "?v=" + pas.app_helpers.Enc($impl.ScriptVersion);
+      if (Src.endsWith(".css")) {
+        Script = pas.app_helpers.El("link",undefined,undefined);
+        Script["rel"] = "stylesheet";
+        Script["href"] = Address;
+      } else {
+        Script = pas.app_helpers.El("script",undefined,undefined);
+        Script.src = Address;
+      };
       Script.onload = Resolve;
       Script.onerror = function () {
         $impl.Scripts.delete(Src);
@@ -1173,7 +1299,7 @@ rtl.module("app_router",["System","JS","Web","app_helpers"],function () {
     });
     $impl.Narrow = window.matchMedia("(max-width: 860px)");
     document.addEventListener("click",function (E) {
-      if (!pas.app_helpers.Body.classList.contains("menu") || Boolean(E.target.closest("#side, .menubtn"))) return;
+      if (!pas.app_helpers.Body.classList.contains("menu") || Boolean(E.target.closest("#side, .menubtn, .popmenu, dialog"))) return;
       E.preventDefault();
       E.stopPropagation();
       pas.app_helpers.Body.classList.remove("menu");
@@ -1242,12 +1368,16 @@ rtl.module("app_router",["System","JS","Web","app_helpers"],function () {
     $impl.Here = "";
     $impl.IsAppPath = function (Path) {
       var Result = false;
-      Result = (new RegExp("^\\/(p|m|u|dm)\\/|^\\/(admin|chat-search)$")).test(Path);
+      Result = (new RegExp("^\\/(p|m|u|dm)\\/|^\\/(admin|chat-search)$")).test(Path) || $mod.Parts.some(function (P, Index, List) {
+        var Result = false;
+        Result = Boolean(P["owns"]) && Boolean(P["owns"].call(P,Path));
+        return Result;
+      });
       return Result;
     };
     $impl.OnTop = function () {
       var Result = false;
-      Result = pas.app_helpers.Body.classList.contains("menu") || !pas.app_helpers.Panel.hidden || !pas.app_helpers.Find("#lightbox",undefined).hidden;
+      Result = pas.app_helpers.Body.classList.contains("menu") || (!pas.app_helpers.Panel.hidden && !pas.app_helpers.Panel.classList.contains("resting")) || !pas.app_helpers.Find("#lightbox",undefined).hidden;
       return Result;
     };
     $impl.CloseTop = function () {
@@ -1255,13 +1385,21 @@ rtl.module("app_router",["System","JS","Web","app_helpers"],function () {
         pas.app_helpers.Find("#lightbox",undefined).hidden = true}
        else if (pas.app_helpers.Body.classList.contains("menu")) {
         pas.app_helpers.Body.classList.remove("menu")}
-       else if (!pas.app_helpers.Panel.hidden) {
+       else if (!pas.app_helpers.Panel.hidden && !pas.app_helpers.Panel.classList.contains("resting")) {
         pas.app_panel.ClosePanel();
         if (window.SiteBase.path().startsWith("/m/") && Boolean(pas.app_helpers.S.room)) window.history.replaceState(new Object(),"","/p/" + pas.app_helpers.Enc(pas.app_helpers.S.room));
       };
     };
     $impl.ClearView = function () {
       var AdminNav = null;
+      var I = 0;
+      var P = null;
+      pas.app_menu.CloseMenu();
+      for (var $l = 0, $end = $mod.Parts.length - 1; $l <= $end; $l++) {
+        I = $l;
+        P = $mod.Parts[I];
+        if (Boolean(P["leave"])) P["leave"].call(P);
+      };
       pas.app_helpers.S.generation += 1;
       pas.app_helpers.S.view = "";
       pas.app_helpers.S.room = "";
@@ -1298,7 +1436,7 @@ rtl.module("app_router",["System","JS","Web","app_helpers"],function () {
       return Result;
     };
   };
-},["app_panel","app_profile","app_admin"]);
+},["app_menu","app_panel","app_profile","app_admin"]);
 rtl.module("app_panel",["System","JS","Web","app_helpers"],function () {
   "use strict";
   var $mod = this;
@@ -1323,7 +1461,7 @@ rtl.module("app_panel",["System","JS","Web","app_helpers"],function () {
     Head.appendChild(Close);
     pas.app_helpers.Panel.appendChild(Head);
     pas.app_helpers.Body.classList.add("withpanel");
-    pas.app_router.LayerOpened();
+    if (!Boolean(Cls) || !Cls.includes("resting",0)) pas.app_router.LayerOpened();
     Result = pas.app_helpers.Panel;
     return Result;
   };
@@ -1469,50 +1607,6 @@ rtl.module("app_account",["System","JS","Web","app_helpers"],function () {
     Form.addEventListener("submit",Submit);
     Result = Form;
     return Result;
-  };
-  this.PopMenu = function (Anchor, Items) {
-    var Menu = null;
-    var Old = null;
-    var R = null;
-    var Shown = 0.0;
-    var I = 0;
-    var Close = null;
-    function Add(Item) {
-      var B = null;
-      B = pas.app_helpers.El("button","",Item[0]);
-      B.type = "button";
-      B.addEventListener("click",function (E) {
-        Menu.remove();
-        Item[1].call(Item);
-      });
-      Menu.appendChild(B);
-    };
-    Old = document.querySelectorAll(".popmenu");
-    for (var $l = 0, $end = Old.length - 1; $l <= $end; $l++) {
-      I = $l;
-      Old.item(I).remove();
-    };
-    Menu = pas.app_helpers.El("nav","popmenu",undefined);
-    for (var $l1 = 0, $end1 = Items.length - 1; $l1 <= $end1; $l1++) {
-      I = $l1;
-      Add(Items[I]);
-    };
-    R = Anchor.getBoundingClientRect();
-    Menu.style.setProperty("left","" + Math.min(R.left,window.innerWidth - 220) + "px");
-    Menu.style.setProperty("top","" + (R.bottom + 4) + "px");
-    document.body.appendChild(Menu);
-    if (Boolean(window.visualViewport)) {
-      Shown = window.visualViewport.height}
-     else Shown = window.innerHeight;
-    if ((R.bottom + 4 + Menu.offsetHeight) > Shown) Menu.style.setProperty("top","" + Math.max(4,R.top - 4 - Menu.offsetHeight) + "px");
-    Close = function (E) {
-      if (Menu.contains(E.target)) return;
-      Menu.remove();
-      document.removeEventListener("click",Close);
-    };
-    window.setTimeout(function () {
-      document.addEventListener("click",Close);
-    });
   };
   $mod.$implcode = function () {
     var Rights = ["view-admin","manage-permissions","manage-settings","manage-channels","manage-private","read-reports","manage-blocks","view-visitors","view-storage"];
@@ -1687,7 +1781,7 @@ rtl.module("app_notify",["System","JS","Web","app_helpers"],function () {
     };
   };
 },["app_account"]);
-rtl.module("AppPage",["System","JS","Web","weborworker","app_helpers","app_notify","app_account","app_router","app_panel","app_profile","app_admin"],function () {
+rtl.module("AppPage",["System","JS","Web","weborworker","app_helpers","app_menu","app_notify","app_account","app_router","app_panel","app_profile","app_admin"],function () {
   "use strict";
   var $mod = this;
   var $impl = $mod.$impl;
@@ -1702,6 +1796,15 @@ rtl.module("AppPage",["System","JS","Web","weborworker","app_helpers","app_notif
       if (Boolean(pas.app_helpers.Me.name)) try {
         await pas.app_helpers.LoadMe();
       } catch ($e) {
+      };
+      if (Boolean(pas.app_helpers.Me.files)) try {
+        await Promise.all(pas.app_helpers.Me.files.map(function (Src, Index, List) {
+          var Result = undefined;
+          Result = pas.app_admin.LoadScript(Src);
+          return Result;
+        }));
+      } catch ($e) {
+        pas.app_helpers.Failed($e);
       };
       I = 0;
       while (I < pas.app_router.Parts.length) {
@@ -1743,10 +1846,11 @@ rtl.module("AppPage",["System","JS","Web","weborworker","app_helpers","app_notif
       pas.app_helpers.StartHelpers();
       pas.app_notify.StartNotify();
       pas.app_router.StartRouter();
+      pas.app_menu.StartMenu();
       pas.app_profile.StartAway();
       pas.app_admin.StartAdmin();
       pas.app_helpers.Extras = pas.JS.New(["groups",new Array(),"cards",new Array(),"badges",new Array(),"rooms",new Array(),"commands",new Object(),"adminTabs",new Array(),"adminScripts",new Array(),"adminOverview",new Array(),"settingGroups",new Object(),"accountLinks",new Array(),"places",new Object()]);
-      window["Chat"] = pas.JS.New(["extras",pas.app_helpers.Extras,"me",pas.app_helpers.Me,"state",pas.app_helpers.S,"icons",pas.app_helpers.Icons,"el",pas.app_helpers.SideEl,"link",pas.app_helpers.SideLink,"icon",pas.app_helpers.SideIcon,"get",pas.app_helpers.Get,"post",pas.app_helpers.KeysPost,"enc",pas.app_helpers.Enc,"toast",pas.app_helpers.Toast,"failed",pas.app_helpers.Failed,"route",pas.app_router.Route,"openPanel",pas.app_panel.OpenPanel,"ago",pas.app_helpers.Ago,"subTabs",pas.app_admin.SubTabs,"facts",pas.app_admin.Facts,"chip",pas.app_admin.Chip,"waiting",pas.app_admin.Waiting,"$",pas.app_helpers.Find,"stream",pas.app_helpers.Stream,"Site",pas.app_helpers.SiteName,"iconButton",pas.app_helpers.SideIconButton,"sizeText",pas.app_helpers.SizeText,"syncNow",pas.app_router.SyncNow,"toggleMenu",pas.app_router.ToggleMenu,"locale",pas.app_helpers.Locale,"clock",pas.app_helpers.Clock,"shared",pas.app_profile.Shared,"loadScript",pas.app_admin.LoadScript,"parts",pas.app_router.Parts,"body",pas.app_helpers.Body,"panel",pas.app_helpers.Panel,"avatar",pas.app_helpers.SideAvatar,"dayLabel",pas.app_helpers.DayLabel,"keepPinned",pas.app_helpers.KeepPinned,"pinWatch",pas.app_helpers.PinWatch,"nearBottom",pas.app_helpers.NearBottom,"may",pas.app_helpers.May,"mayHere",pas.app_helpers.MayHere,"notify",pas.app_notify.Notify,"popMenu",pas.app_account.PopMenu,"joinForm",pas.app_account.JoinForm,"confirmBox",pas.app_profile.ConfirmBox,"layerOpened",pas.app_router.LayerOpened,"layerClosed",pas.app_router.LayerClosed,"offerNotifications",pas.app_notify.OfferNotifications,"subscribePush",pas.app_notify.SubscribePush]);
+      window["Chat"] = pas.JS.New(["extras",pas.app_helpers.Extras,"me",pas.app_helpers.Me,"state",pas.app_helpers.S,"icons",pas.app_helpers.Icons,"el",pas.app_helpers.SideEl,"link",pas.app_helpers.SideLink,"icon",pas.app_helpers.SideIcon,"get",pas.app_helpers.Get,"post",pas.app_helpers.KeysPost,"enc",pas.app_helpers.Enc,"toast",pas.app_helpers.Toast,"failed",pas.app_helpers.Failed,"route",pas.app_router.Route,"openPanel",pas.app_panel.OpenPanel,"closePanel",pas.app_panel.ClosePanel,"renderSide",pas.app_router.RenderSide,"ago",pas.app_helpers.Ago,"subTabs",pas.app_admin.SubTabs,"facts",pas.app_admin.Facts,"chip",pas.app_admin.Chip,"waiting",pas.app_admin.Waiting,"$",pas.app_helpers.Find,"stream",pas.app_helpers.Stream,"Site",pas.app_helpers.SiteName,"iconButton",pas.app_helpers.SideIconButton,"sizeText",pas.app_helpers.SizeText,"syncNow",pas.app_router.SyncNow,"toggleMenu",pas.app_router.ToggleMenu,"locale",pas.app_helpers.Locale,"clock",pas.app_helpers.Clock,"shared",pas.app_profile.Shared,"loadScript",pas.app_admin.LoadScript,"parts",pas.app_router.Parts,"body",pas.app_helpers.Body,"panel",pas.app_helpers.Panel,"avatar",pas.app_helpers.SideAvatar,"dayLabel",pas.app_helpers.DayLabel,"keepPinned",pas.app_helpers.KeepPinned,"pinWatch",pas.app_helpers.PinWatch,"nearBottom",pas.app_helpers.NearBottom,"may",pas.app_helpers.May,"mayHere",pas.app_helpers.MayHere,"notify",pas.app_notify.Notify,"popMenu",pas.app_menu.PopMenu,"closeMenu",pas.app_menu.CloseMenu,"joinForm",pas.app_account.JoinForm,"confirmBox",pas.app_profile.ConfirmBox,"layerOpened",pas.app_router.LayerOpened,"layerClosed",pas.app_router.LayerClosed,"offerNotifications",pas.app_notify.OfferNotifications,"subscribePush",pas.app_notify.SubscribePush]);
       window["Site"] = window["Chat"];
       if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded",function (E) {

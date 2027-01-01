@@ -227,6 +227,7 @@ begin
   if Truthy(Data['channels']) then
     Tab('Channels', procedure(Box: TJSHTMLElement) begin AdminChannels(Box, Data); end, undefined, undefined, 'Chat');
   if (Lit.indexOf('chat') >= 0) and Can('manage-private') then Tab('Private', TBuild(@AdminPrivate), undefined, undefined, 'Chat');
+  if (Lit.indexOf('chat') >= 0) and Can('manage-bridges') then Tab('Bridges', TBuild(@AdminBridges), T('Bridges'), undefined, 'Chat');
   // tabs other scripts bring: title, the permission that shows it, what
   // builds it into the box, and the group it is listed under
   I := 0;

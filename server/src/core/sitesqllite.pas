@@ -33,6 +33,12 @@ uses
 const
   CI = 'COLLATE exedra_ci';
   STAMP = 'yyyy"-"mm"-"dd hh":"nn":"ss';
+  // SiteDb's RevNow, which this file cannot name
+  REV_NOW = 'CAST(UNIX_TIMESTAMP(NOW(6)) * 1000000 AS UNSIGNED)';
+
+var
+  RevLock: TRTLCriticalSection;
+  LastRev: int64 = 0;
 
   { ---- the functions ---- }
 
@@ -95,6 +101,26 @@ begin
     Give(Ctx, FormatDateTime(STAMP + '"."zzz', UtcNow))
   else
     Give(Ctx, FormatDateTime(STAMP, UtcNow));
+end;
+
+{ A revision: microseconds since 1970, and always more than the one before.
+  The clock gives thousandths here, and on Windows steps of up to sixteen of
+  them: two changes in one step would look like one to who asks what is new. }
+procedure FnRev(Ctx: psqlite3_context; N: cint; V: ppsqlite3_value); cdecl;
+var
+  Rev: int64;
+  Moment: TDateTime;
+begin
+  Moment := UtcNow;
+  Rev := DateTimeToUnix(Moment) * 1000000 + MilliSecondOf(Moment) * 1000;
+  EnterCriticalSection(RevLock);
+  try
+    Rev := Max(Rev, LastRev + 1);
+    LastRev := Rev;
+  finally
+    LeaveCriticalSection(RevLock);
+  end;
+  sqlite3_result_int64(Ctx, Rev);
 end;
 
 procedure FnUtcNow(Ctx: psqlite3_context; N: cint; V: ppsqlite3_value); cdecl;
@@ -995,6 +1021,7 @@ procedure LiteOpened(Handle: Pointer);
 begin
   CharFunction := 'char';
   Add('now', -1, @FnNow);
+  Add('bt_rev', 0, @FnRev);
   Add('utc_timestamp', 0, @FnUtcNow);
   Add('curdate', 0, @FnToday);
   Add('utc_date', 0, @FnUtcToday);
@@ -1401,7 +1428,7 @@ end;
 
 function LiteTranslate(const SQL: string): string;
 begin
-  Result := Statement(Tokenize(SQL));
+  Result := Statement(Tokenize(StringReplace(SQL, REV_NOW, 'bt_rev()', [rfReplaceAll])));
 end;
 
 function LiteParamNames(const SQL: string): string;
@@ -1710,5 +1737,6 @@ end;
 
 initialization
   InitCriticalSection(LocksLock);
+  InitCriticalSection(RevLock);
   Locks := TStringList.Create;
 end.

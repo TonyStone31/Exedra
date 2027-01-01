@@ -64,6 +64,9 @@ rtl.module("chat_shared",["System","JS","Web"],function () {
     $impl.JoinFormFn = Shell["joinForm"];
     $impl.LayerOpenedFn = Shell["layerOpened"];
     $impl.LayerClosedFn = Shell["layerClosed"];
+    $impl.ClosePanelFn = Shell["closePanel"];
+    $impl.RenderSideFn = Shell["renderSide"];
+    $impl.ClosePopMenuFn = Shell["closeMenu"];
     $mod.ToggleMenu = Shell["toggleMenu"];
     $impl.ConfirmBoxFn = Shell["confirmBox"];
     $mod.Notices = pas.JS.New(["unseen",0,"items",new Array()]);
@@ -133,6 +136,13 @@ rtl.module("chat_shared",["System","JS","Web"],function () {
     Result = $impl.OpenPanelFn(Title,Cls);
     return Result;
   };
+  this.ClosePanel = function () {
+    $impl.ClosePanelFn();
+    $impl.LayerClosedFn();
+  };
+  this.RenderSide = function () {
+    $impl.RenderSideFn();
+  };
   this.Ago = function (Iso) {
     var Result = "";
     Result = $impl.AgoFn(Iso);
@@ -174,8 +184,11 @@ rtl.module("chat_shared",["System","JS","Web"],function () {
   this.Notify = function (Title, Text) {
     $impl.NotifyFn(Title,Text);
   };
-  this.PopMenu = function (Anchor, Items) {
-    $impl.PopMenuFn(Anchor,Items);
+  this.PopMenu = function (Anchor, Items, Options) {
+    $impl.PopMenuFn(Anchor,Items,Options);
+  };
+  this.ClosePopMenu = function () {
+    $impl.ClosePopMenuFn();
   };
   this.JoinForm = function (Caption) {
     var Result = null;
@@ -200,11 +213,11 @@ rtl.module("chat_shared",["System","JS","Web"],function () {
     $impl.RouteFn = null;
     $impl.OpenPanelFn = null;
     $impl.NotifyFn = null;
-    $impl.PopMenuFn = null;
     $impl.ElFn = null;
     $impl.LinkFn = null;
     $impl.IconButtonFn = null;
     $impl.AvatarFn = null;
+    $impl.PopMenuFn = null;
     $impl.IconFn = null;
     $impl.GetFn = null;
     $impl.FailFn = null;
@@ -221,6 +234,9 @@ rtl.module("chat_shared",["System","JS","Web"],function () {
     $impl.ConfirmBoxFn = null;
     $impl.LayerOpenedFn = null;
     $impl.LayerClosedFn = null;
+    $impl.ClosePanelFn = null;
+    $impl.RenderSideFn = null;
+    $impl.ClosePopMenuFn = null;
   };
 },[]);
 rtl.module("chat_answer",["System","JS","Web","chat_shared"],function () {
@@ -1360,9 +1376,21 @@ rtl.module("chat_composer",["System","JS","Web","chat_shared"],function () {
   var $impl = $mod.$impl;
   this.Fit = function (Area) {
     var List = null;
-    Area.style["height"] = "auto";
+    var Row = null;
+    var Held = undefined;
     List = Area.closest("#main, #panel").querySelector("#stream, .threadlist");
+    Held = List["scrollTop"];
+    Area.style["height"] = "auto";
+    Row = Area.closest(".composer .box");
+    if (Row !== null) {
+      Row.classList.remove("tall");
+      if ((Row.clientWidth < 560) && (Area.scrollHeight > (2 * Area.clientHeight))) Row.classList.add("tall");
+    };
     Area.style["height"] = "" + Math.max(Area.clientHeight,Math.min(Area.scrollHeight,300,(Area.clientHeight + List.clientHeight) - 24)) + "px";
+    if (Boolean(List.pinned) && !Boolean(List.noPin)) Held = List.scrollHeight;
+    if (pas.chat_shared.Same(List["scrollTop"],Held)) return;
+    List["scrollTop"] = Held;
+    if (Boolean(List.pinned)) List["pinTop"] = List["scrollTop"];
   };
   this.InFence = function (Area) {
     var Result = false;
@@ -1539,7 +1567,7 @@ rtl.module("chat_composer",["System","JS","Web","chat_shared"],function () {
         OpenWith("image/*,video/*");
       }),Array.of(window.t("Camera or file"),function () {
         OpenWith("");
-      })));
+      })),undefined);
     };
     async function Submit() {
       var Text = "";
@@ -2025,17 +2053,6 @@ rtl.module("chat_panels",["System","JS","Web","chat_shared"],function () {
     var Form = null;
     var Name = null;
     var Go = null;
-    var I = 0;
-    function AddHere(P) {
-      var Who = null;
-      var Row = null;
-      Who = pas.chat_shared.Link("/u/" + pas.chat_shared.Enc(P.name),"who",undefined);
-      Who.append(pas.chat_shared.Avatar(P.name,P.avatar,$impl.SmallFace(P)),$impl.StatusDot(true,P.away),pas.chat_shared.El("span","",P.name));
-      Row = pas.chat_shared.El("div","person",undefined);
-      Row.appendChild(Who);
-      if (P.away) Row.appendChild(pas.chat_shared.El("span","role",window.t("away")));
-      Here.appendChild(Row);
-    };
     function AddMember(P) {
       var Who = null;
       var Row = null;
@@ -2075,15 +2092,17 @@ rtl.module("chat_panels",["System","JS","Web","chat_shared"],function () {
       };
     };
     Info = pas.chat_shared.S.info;
+    if (Boolean(Info.bridge)) {
+      $mod.KeepResting("on");
+      $impl.OpenBridged("members bridged");
+      return;
+    };
     Box = pas.chat_shared.OpenPanel(window.t("People"),"members");
     if (Boolean(pas.chat_shared.S.here.length)) {
       Box.appendChild(pas.chat_shared.El("h4","",window.t("Here now")))}
      else Box.appendChild(pas.chat_shared.El("h4","",window.t("Nobody else is here right now")));
     Here = pas.chat_shared.El("div","memberlist",undefined);
-    for (var $l = 0, $end = pas.chat_shared.S.here.length - 1; $l <= $end; $l++) {
-      I = $l;
-      AddHere(pas.chat_shared.S.here[I]);
-    };
+    if (Boolean(pas.chat_shared.S.here.length)) $impl.FillHere(Here);
     Box.appendChild(Here);
     if (Info.private) {
       Box.appendChild(pas.chat_shared.El("h4","",window.t("In this channel")))}
@@ -2109,6 +2128,33 @@ rtl.module("chat_panels",["System","JS","Web","chat_shared"],function () {
     if (Info.private) {
       Box.appendChild(pas.chat_shared.El("p","hint",window.t("Commands work too: /invite name, /kick name, /op name makes a channel moderator.")))}
      else Box.appendChild(pas.chat_shared.El("p","hint",window.t("The owner names channel moderators with /op name. /mute name [minutes] quiets someone here.")));
+  };
+  this.RestPeople = function () {
+    if ($mod.PeopleRest() && pas.chat_shared.Find("#panel",undefined).hidden) $impl.OpenBridged("members bridged resting");
+  };
+  this.PeopleRest = function () {
+    var Result = false;
+    var Choice = undefined;
+    Choice = null;
+    try {
+      Choice = window.localStorage.getItem("irc-people");
+    } catch ($e) {
+    };
+    Result = (window.innerWidth >= 1100) && !pas.chat_shared.Same(Choice,"off");
+    return Result;
+  };
+  this.KeepResting = function (Choice) {
+    try {
+      window.localStorage.setItem("irc-people",Choice);
+    } catch ($e) {
+    };
+  };
+  this.HereChanged = function () {
+    var List = null;
+    List = pas.chat_shared.Find("#panel .herelist",undefined);
+    if (List === null) return;
+    $impl.FillHere(List);
+    pas.chat_shared.Find("#panel .herecount",undefined).textContent = "" + pas.chat_shared.S.here.length;
   };
   this.Command = async function (Text) {
     var Answer = null;
@@ -2391,6 +2437,84 @@ rtl.module("chat_panels",["System","JS","Web","chat_shared"],function () {
        else Result = "small";
       return Result;
     };
+    $impl.FillHere = function (List) {
+      var I = 0;
+      var P = null;
+      var Who = null;
+      var Row = null;
+      List.replaceChildren();
+      for (var $l = 0, $end = pas.chat_shared.S.here.length - 1; $l <= $end; $l++) {
+        I = $l;
+        P = pas.chat_shared.S.here[I];
+        Who = pas.chat_shared.Link("/u/" + pas.chat_shared.Enc(P.name),"who",undefined);
+        Who.append(pas.chat_shared.Avatar(P.name,P.avatar,$impl.SmallFace(P)),$impl.StatusDot(true,P.away),pas.chat_shared.El("span","",P.name));
+        Row = pas.chat_shared.El("div","person",undefined);
+        Row.appendChild(Who);
+        if (P.away) Row.appendChild(pas.chat_shared.El("span","role",window.t("away")));
+        List.appendChild(Row);
+      };
+      if (pas.chat_shared.S.here.length === 0) List.appendChild(pas.chat_shared.El("p","notice",window.t("Nobody else is here right now")));
+    };
+    $impl.OpenBridged = function (Cls) {
+      var Box = null;
+      var There = null;
+      var List = null;
+      var Head = null;
+      var Room = "";
+      async function Show() {
+        var Data = null;
+        var P = null;
+        var Row = null;
+        var Who = null;
+        var N = 0;
+        if (!document.hidden) try {
+          Data = await pas.chat_shared.Get("/api/room/people?room=" + pas.chat_shared.Enc(Room));
+          if (!List.isConnected) return;
+          if (Data.count < 0) {
+            There.textContent = ""}
+           else There.textContent = "" + Data.count;
+          N = List.scrollTop;
+          List.replaceChildren();
+          if (Data.count < 0) {
+            List.appendChild(pas.chat_shared.El("p","notice",window.t("The list from IRC is not here yet.")))}
+           else if (pas.chat_shared.Me.name === "") List.appendChild(pas.chat_shared.El("p","notice",window.t("Sign in to see their names.")));
+          for (var $in = Data.people, $l = 0, $end = rtl.length($in) - 1; $l <= $end; $l++) {
+            P = $in[$l];
+            Row = pas.chat_shared.El("div","person",undefined);
+            Who = pas.chat_shared.El("span","who",undefined);
+            Who.append(pas.chat_shared.Avatar(P.name,"","tiny"),pas.chat_shared.El("span","nick",P.name));
+            Row.appendChild(Who);
+            if (P.rank !== "") Row.appendChild(pas.chat_shared.El("span","role",window.t(P.rank)));
+            List.appendChild(Row);
+          };
+          List.scrollTop = N;
+        } catch ($e) {
+        };
+        window.setTimeout(function () {
+          if (List.isConnected) Show();
+        },30000);
+      };
+      function Heading(Words, CountCls) {
+        var Result = null;
+        Head = pas.chat_shared.El("h4","",Words + " ");
+        Result = pas.chat_shared.El("span","dim " + CountCls,undefined);
+        Head.appendChild(Result);
+        Box.appendChild(Head);
+        return Result;
+      };
+      Room = pas.chat_shared.S.room;
+      Box = pas.chat_shared.OpenPanel(window.t("People"),Cls);
+      pas.chat_shared.Find("header .iconbtn",Box).addEventListener("click",function (E) {
+        $mod.KeepResting("off");
+      });
+      There = Heading("IRC " + pas.chat_shared.S.info.bridge_from,"irccount");
+      List = pas.chat_shared.El("div","memberlist irclist",undefined);
+      Box.appendChild(List);
+      Heading(document.body.dataset["site"],"herecount");
+      Box.appendChild(pas.chat_shared.El("div","memberlist herelist",undefined));
+      $mod.HereChanged();
+      Show();
+    };
     $impl.StartsWords = function (Text, Words) {
       var Result = false;
       var List = null;
@@ -2458,6 +2582,7 @@ rtl.module("chat_rooms",["System","JS","Web","chat_shared"],function () {
     var People = null;
     var Pins = null;
     var Search = null;
+    var Relay = null;
     var Words = undefined;
     var Cls = "";
     async function SetTopic(E) {
@@ -2509,6 +2634,13 @@ rtl.module("chat_rooms",["System","JS","Web","chat_shared"],function () {
       H.prepend(pas.chat_shared.Icon("lock"));
       H.appendChild(pas.chat_shared.El("span","kindtag",window.t("private")));
     } else if (Info.kind !== "channel") H.appendChild(pas.chat_shared.El("span","kindtag",Info.kind));
+    if (Boolean(Info.bridge)) {
+      Relay = pas.chat_shared.El("span","kindtag asis",window.t("IRC relay"));
+      Relay.title = window.t("Messages from an IRC network, shown here to read.");
+      if (Boolean(pas.chat_shared.Me.my_irc)) Relay.title = Relay.title + " " + window.t("To talk there, use My IRC.");
+      Relay.appendChild(pas.chat_shared.El("span","from"," " + Info.bridge_from));
+      H.appendChild(Relay);
+    };
     Titles.appendChild(H);
     if (Info.topic) {
       Words = Info.topic}
@@ -2587,6 +2719,7 @@ rtl.module("chat_rooms",["System","JS","Web","chat_shared"],function () {
       Box.appendChild(A);
     };
     if (List.length !== 0) Box.appendChild(pas.chat_shared.El("span","count",window.tn(List.length,"%d here","%d here")));
+    pas.chat_panels.HereChanged();
   };
   this.NoteTyping = function (Names) {
     var I = 0;
@@ -2641,7 +2774,9 @@ rtl.module("chat_rooms",["System","JS","Web","chat_shared"],function () {
     $mod.RenderCard(Info);
     await $mod.LoadMessages(Generation);
     pas.chat_composer.RenderComposer(pas.chat_shared.Find("#composer-area",undefined),0,undefined);
-    if (Boolean(Thread)) pas.chat_panels.OpenThread(Thread);
+    if (Boolean(Thread)) {
+      pas.chat_panels.OpenThread(Thread)}
+     else if (Boolean(Info.bridge)) pas.chat_panels.RestPeople();
     pas.chat_sync.SyncNow(true);
   };
   this.LoadMessages = async function (Generation) {
@@ -2658,7 +2793,7 @@ rtl.module("chat_rooms",["System","JS","Web","chat_shared"],function () {
     for (var $l = 0, $end = Data.messages.length - 1; $l <= $end; $l++) {
       I = $l;
       M = Data.messages[I];
-      if (!Boolean(pas.chat_shared.S.divider) && (pas.chat_shared.Me.name !== "") && (M.id > pas.chat_shared.S.lastRead) && (M.name !== pas.chat_shared.Me.name) && (pas.chat_shared.S.lastRead > 0)) pas.chat_shared.S.divider = M.id;
+      if (!Boolean(pas.chat_shared.S.divider) && (pas.chat_shared.Me.name !== "") && (M.id > pas.chat_shared.S.lastRead) && ((M.name !== pas.chat_shared.Me.name) || !Boolean(M.uid)) && (pas.chat_shared.S.lastRead > 0)) pas.chat_shared.S.divider = M.id;
     };
     $mod.AddMessages(Data.messages,true);
     if (Data.messages.length === 0) pas.chat_shared.Stream.appendChild($mod.EmptyNote());
@@ -2668,7 +2803,9 @@ rtl.module("chat_rooms",["System","JS","Web","chat_shared"],function () {
     var P = null;
     P = pas.chat_shared.El("div","empty",undefined);
     P.appendChild(pas.chat_shared.El("b","",window.t("Nothing said here yet.")));
-    if (pas.chat_shared.Me.name !== "") {
+    if (Boolean(pas.chat_shared.S.info) && Boolean(pas.chat_shared.S.info.bridge)) {
+      P.appendChild(pas.chat_shared.El("span","",window.t(" What is said on IRC from now on shows here.")))}
+     else if (pas.chat_shared.Me.name !== "") {
       P.appendChild(pas.chat_shared.El("span","",window.t(" Say hello.")))}
      else P.appendChild(pas.chat_shared.El("span","",window.t(" Join to say hello.")));
     Result = P;
@@ -2931,6 +3068,7 @@ rtl.module("chat_messages",["System","JS","Web","chat_shared"],function () {
     var Text = null;
     var Show = null;
     var Line = null;
+    var Via = null;
     var A = null;
     var At = null;
     var Badge = null;
@@ -2940,8 +3078,8 @@ rtl.module("chat_messages",["System","JS","Web","chat_shared"],function () {
     Node.dataset["id"] = "" + M.id;
     Node.dataset["at"] = M.at;
     Node.dataset["name"] = M.name;
-    if (!M.uid) Node.classList.add("system");
-    if (M.name === pas.chat_shared.Me.name) Node.classList.add("mine");
+    if (!Boolean(M.uid) && !Boolean(M.via)) Node.classList.add("system");
+    if ((M.name === pas.chat_shared.Me.name) && Boolean(M.uid)) Node.classList.add("mine");
     if (M.mentions_me) Node.classList.add("mention");
     if (M.deleted) Node.classList.add("deleted");
     if (Boolean(M.replies) && !InThread) Node.classList.add("hasthread");
@@ -2950,7 +3088,9 @@ rtl.module("chat_messages",["System","JS","Web","chat_shared"],function () {
       A = pas.chat_shared.Link("/u/" + pas.chat_shared.Enc(M.name),"face",undefined);
       A.appendChild(pas.chat_shared.Avatar(M.name,M.avatar,undefined));
       Gutter.appendChild(A);
-    } else Gutter.appendChild(pas.chat_shared.Avatar(M.name,"","bot"));
+    } else if (Boolean(M.via)) {
+      Gutter.appendChild(pas.chat_shared.Avatar(M.name,"",undefined))}
+     else Gutter.appendChild(pas.chat_shared.Avatar(M.name,"","bot"));
     At = new Date(M.at);
     if (!M.deleted) {
       More = pas.chat_shared.IconButton("down",window.t("More"),"more");
@@ -2975,6 +3115,11 @@ rtl.module("chat_messages",["System","JS","Web","chat_shared"],function () {
       Head.appendChild(pas.chat_shared.Link("/u/" + pas.chat_shared.Enc(M.name),"who",M.name))}
      else Head.appendChild(pas.chat_shared.El("b","who",M.name));
     if (M.badge) Head.appendChild(pas.chat_shared.El("span","role",M.badge));
+    if (Boolean(M.via)) {
+      Via = pas.chat_shared.El("span","role","IRC");
+      Via.title = window.t("Said on IRC. This is a nick there, not a member here.");
+      Head.appendChild(Via);
+    };
     for (var $l = 0, $end = pas.chat_shared.Extras.badges.length - 1; $l <= $end; $l++) {
       I = $l;
       Badge = pas.chat_shared.Extras.badges[I];
@@ -3615,6 +3760,8 @@ rtl.module("chat_sidebar",["System","JS","Web","chat_shared"],function () {
     var Head = null;
     var Name = undefined;
     var Count = "";
+    var Folded = false;
+    var Waiting = 0.0;
     function AddRoom(G, R) {
       var Href = "";
       var Badge = "";
@@ -3654,34 +3801,55 @@ rtl.module("chat_sidebar",["System","JS","Web","chat_shared"],function () {
         More.addEventListener("click",function (E) {
           E.preventDefault();
           E.stopPropagation();
-          pas.chat_shared.PopMenu(More,Items);
+          pas.chat_shared.PopMenu(More,Items,undefined);
         });
         A.appendChild(More);
       };
       Nav.appendChild(A);
-      if (!Quiet) Unread = Unread + R.mentions;
+    };
+    function AddWaiting(Head, Count) {
+      var Badge = null;
+      if (Count === 0) return;
+      Badge = pas.chat_shared.El("span","badge mention","" + Count);
+      if (Count > 99) Badge.textContent = "99+";
+      Badge.title = window.t("Mentions and private messages");
+      Head.appendChild(Badge);
     };
     function AddGroup(G) {
       var Rooms = null;
       var Head = null;
       var Add = null;
       var Extra = null;
-      var Title = undefined;
+      var Title = "";
+      var Key = "";
+      var R = null;
+      var Folded = false;
+      var Waiting = 0.0;
       var J = 0;
       Rooms = pas.chat_shared.S.rooms.filter(G.test).filter(function (Room, Index, All) {
         var Result = false;
         Result = (Words === "") || Room.title.toLowerCase().includes(Words,0) || Room.slug.includes(Words,0);
         return Result;
       });
-      Head = pas.chat_shared.El("div","group",undefined);
       if (pas.chat_shared.Same(G.title,"Channels")) {
         Title = window.t("Channels")}
        else if (pas.chat_shared.Same(G.title,"Shelves")) {
         Title = window.t("Shelves")}
        else if (pas.chat_shared.Same(G.title,"Benches")) {
         Title = window.t("Benches")}
+       else if (pas.chat_shared.Same(G.title,"IRC relay (read only)")) {
+        Title = window.t("IRC relay (read only)")}
        else Title = G.title;
-      Head.appendChild(pas.chat_shared.El("span","",Title));
+      Key = G.title;
+      if (Boolean(G.key)) Key = "" + G.key;
+      Folded = (Words === "") && $mod.GroupFolded(Key,Boolean(G.closed));
+      Waiting = 0;
+      for (var $l = 0, $end = Rooms.length - 1; $l <= $end; $l++) {
+        J = $l;
+        if (Rooms[J].notify !== "none") Waiting = Waiting + Number(Rooms[J].mentions);
+      };
+      Head = $mod.GroupHead(Title,Key,Boolean(G.closed));
+      if (Folded) AddWaiting(Head,Waiting);
       if (pas.chat_shared.Same(G.title,"Channels") && (pas.chat_shared.May("create-private") || pas.chat_shared.May("create-channel"))) {
         Add = pas.chat_shared.IconButton("plus",window.t("Open a channel"),undefined);
         Add.classList.add("small");
@@ -3698,9 +3866,11 @@ rtl.module("chat_sidebar",["System","JS","Web","chat_shared"],function () {
       };
       if ((Rooms.length === 0) && !Boolean(G.always)) return;
       Nav.appendChild(Head);
-      for (var $l = 0, $end = Rooms.length - 1; $l <= $end; $l++) {
-        J = $l;
-        AddRoom(G,Rooms[J]);
+      Unread = Unread + Waiting;
+      for (var $l1 = 0, $end1 = Rooms.length - 1; $l1 <= $end1; $l1++) {
+        J = $l1;
+        R = Rooms[J];
+        if (!Folded || (R.slug === pas.chat_shared.S.room)) AddRoom(G,R);
       };
     };
     function AddDm(D) {
@@ -3718,11 +3888,10 @@ rtl.module("chat_sidebar",["System","JS","Web","chat_shared"],function () {
         E.stopPropagation();
         pas.chat_shared.PopMenu(More,Array.of(Array.of(window.t("Delete conversation"),function () {
           $mod.DeleteDm(D.name);
-        })));
+        })),undefined);
       });
       A.appendChild(More);
       Nav.appendChild(A);
-      Unread = Unread + D.unread;
     };
     function AddPeople() {
       var J = 0;
@@ -3780,24 +3949,33 @@ rtl.module("chat_sidebar",["System","JS","Web","chat_shared"],function () {
     List = Array.of($impl.Groups[0]).concat(pas.chat_shared.Extras.groups,$impl.Groups.slice(1));
     for (var $l = 0, $end = List.length - 1; $l <= $end; $l++) {
       I = $l;
-      AddGroup(List[I]);
+      if (Boolean(List[I].draw)) {
+        Unread = Unread + Number(List[I].draw.call(List[I],Nav,Words))}
+       else AddGroup(List[I]);
     };
     if (pas.chat_shared.S.dms.length !== 0) {
-      Head = pas.chat_shared.El("div","group",undefined);
-      Head.appendChild(pas.chat_shared.El("span","",window.t("Private")));
-      Nav.appendChild(Head);
+      Folded = (Words === "") && $mod.GroupFolded("private",false);
+      Waiting = 0;
       for (var $l1 = 0, $end1 = pas.chat_shared.S.dms.length - 1; $l1 <= $end1; $l1++) {
         I = $l1;
-        AddDm(pas.chat_shared.S.dms[I]);
+        Waiting = Waiting + Number(pas.chat_shared.S.dms[I].unread);
       };
+      Head = $mod.GroupHead(window.t("Private"),"private",false);
+      if (Folded) AddWaiting(Head,Waiting);
+      Nav.appendChild(Head);
+      for (var $l2 = 0, $end2 = pas.chat_shared.S.dms.length - 1; $l2 <= $end2; $l2++) {
+        I = $l2;
+        if (!Folded || ((pas.chat_shared.S.view === "dm") && (pas.chat_shared.S.dm === pas.chat_shared.S.dms[I].name))) AddDm(pas.chat_shared.S.dms[I]);
+      };
+      Unread = Unread + Waiting;
     };
     if ((Words !== "") && ($impl.PeopleFor === Words) && ($impl.People !== null)) AddPeople();
     if (Boolean(pas.chat_shared.Notices.unseen)) {
       Head = pas.chat_shared.El("div","group",undefined);
       Head.appendChild(pas.chat_shared.El("span","",window.t("Notices")));
       Nav.appendChild(Head);
-      for (var $l2 = 0, $end2 = pas.chat_shared.Notices.items.length - 1; $l2 <= $end2; $l2++) {
-        I = $l2;
+      for (var $l3 = 0, $end3 = pas.chat_shared.Notices.items.length - 1; $l3 <= $end3; $l3++) {
+        I = $l3;
         AddNotice(pas.chat_shared.Notices.items[I]);
       };
       if (pas.chat_shared.Notices.unseen > pas.chat_shared.Notices.items.length) Nav.appendChild(pas.chat_shared.El("div","hint",window.tn(pas.chat_shared.Notices.unseen - pas.chat_shared.Notices.items.length,"%d more notice","%d more notices")));
@@ -3863,6 +4041,47 @@ rtl.module("chat_sidebar",["System","JS","Web","chat_shared"],function () {
       pas.chat_shared.Toast(N,undefined);
     });
   };
+  this.GroupHead = function (Title, Key, Closed) {
+    var Result = null;
+    var Name = null;
+    Result = pas.chat_shared.El("div","group",undefined);
+    Name = pas.chat_shared.El("button","groupfold",undefined);
+    Name.type = "button";
+    Name.dataset["group"] = Key;
+    Name.append(pas.chat_shared.El("span","",Title),pas.chat_shared.Icon("down"));
+    Name.setAttribute("aria-expanded","" + !$mod.GroupFolded(Key,Closed));
+    Name.addEventListener("click",function (E) {
+      var Value = "";
+      var I = 0;
+      var Heads = null;
+      if ($mod.GroupFolded(Key,Closed)) {
+        Value = "open"}
+       else Value = "closed";
+      try {
+        window.localStorage.setItem("fold-" + Key,Value);
+      } catch ($e) {
+      };
+      pas.chat_shared.RenderSide();
+      Heads = document.querySelectorAll("#roomlist .groupfold");
+      for (var $l = 0, $end = Heads.length - 1; $l <= $end; $l++) {
+        I = $l;
+        if (Heads.item(I).dataset["group"] === Key) Heads.item(I).focus();
+      };
+    });
+    Result.appendChild(Name);
+    return Result;
+  };
+  this.GroupFolded = function (Key, Closed) {
+    var Result = false;
+    var Kept = undefined;
+    Result = Closed;
+    try {
+      Kept = window.localStorage.getItem("fold-" + Key);
+      if (Boolean(Kept)) Result = pas.chat_shared.Same(Kept,"closed");
+    } catch ($e) {
+    };
+    return Result;
+  };
   this.Start = function () {
     var FindAll = null;
     FindAll = document.getElementById("findall");
@@ -3874,15 +4093,19 @@ rtl.module("chat_sidebar",["System","JS","Web","chat_shared"],function () {
         pas.chat_shared.Route("/chat-search",true);
       });
     };
-    $impl.Groups = Array.of(pas.JS.New(["title","Channels","sigil","#","test",function (R, Index, All) {
+    $impl.Groups = Array.of(pas.JS.New(["title","Channels","key","channels","sigil","#","test",function (R, Index, All) {
       var Result = false;
-      Result = R.kind === "channel";
+      Result = (R.kind === "channel") && !Boolean(R.bridge);
       return Result;
-    }]),pas.JS.New(["title","Benches","sigil","","test",function (R, Index, All) {
+    }]),pas.JS.New(["title","IRC relay (read only)","key","relay","sigil","#","test",function (R, Index, All) {
+      var Result = false;
+      Result = pas.chat_shared.Same(R.bridge,"irc");
+      return Result;
+    }]),pas.JS.New(["title","Benches","key","benches","closed",true,"sigil","","test",function (R, Index, All) {
       var Result = false;
       Result = R.kind === "bench";
       return Result;
-    }]),pas.JS.New(["title","Shelves","sigil","~","test",function (R, Index, All) {
+    }]),pas.JS.New(["title","Shelves","key","shelves","sigil","~","test",function (R, Index, All) {
       var Result = false;
       Result = R.kind === "shelf";
       return Result;
@@ -4137,6 +4360,7 @@ rtl.module("chat_live",["System","JS","Web","chat_shared"],function () {
       if (!Boolean(pas.chat_shared.Live.id)) pas.chat_shared.Live.failures = pas.chat_shared.Live.failures + 1;
       pas.chat_shared.Live.id = "";
       pas.chat_shared.Live.ws = null;
+      $impl.TellParts(pas.JS.New(["t","closed"]));
       window.setTimeout(function () {
         $mod.ConnectLive();
       },pas.chat_shared.Live.wait);
@@ -4207,9 +4431,19 @@ rtl.module("chat_live",["System","JS","Web","chat_shared"],function () {
         pas.chat_sync.Sync();
       },4000 + (Math.random() * 6000));
     };
+    $impl.TellParts = function (Note) {
+      var I = 0;
+      var P = null;
+      for (var $l = 0, $end = pas.chat_shared.C.parts.length - 1; $l <= $end; $l++) {
+        I = $l;
+        P = pas.chat_shared.C.parts[I];
+        if (Boolean(P["heard"])) P["heard"].call(P,Note);
+      };
+    };
     $impl.Heard = function (Note) {
       var R = undefined;
       var One = null;
+      $impl.TellParts(Note);
       if (Note.t === "names") {
         window.location.reload();
         return;

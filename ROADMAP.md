@@ -33,6 +33,9 @@ Where Exedra stands and what comes next. Dates are not promised.
   @names and #channels linked in posts.
 - The page scripts written in Pascal and compiled with pas2js (0.2.0).
 - The version beside "Powered by Exedra" at the foot of the pages (0.2.1).
+- Channels of an IRC network shown in channels here, to read (0.3.0).
+- My IRC: a member's own IRC account on the site, always connected (0.3.0).
+- A release for 64-bit Windows, a zip to unpack (0.3.0).
 
 ## Next
 

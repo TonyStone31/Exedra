@@ -68,7 +68,7 @@ type
     procedure Names(const Slug: string; RoomId: integer);
     procedure Message(const Target, Text: string);
     procedure Command(const Channel, Body: string);
-    procedure SendLines(const From, Target, Body, Link: string; Thread: boolean; At: TDateTime);
+    procedure SendLines(const From, Target, Body, Link: string; Thread: boolean; At: TDateTime; const Via: string = '');
     procedure Deliver;
   protected
     procedure Execute; override;
@@ -528,12 +528,13 @@ begin
       Free;
     end;
     for I := 0 to Ids.Count - 1 do
-      with Query('SELECT COALESCE(u.name, m.author), m.body, m.created FROM messages m' + ' LEFT JOIN users u ON u.id = m.user_id WHERE m.id = :m AND m.deleted = 0',
+      with Query('SELECT COALESCE(u.name, m.author), m.body, m.created, CASE WHEN m.user_id IS NULL THEN r.bridge ELSE '''' END FROM messages m' +
+          ' JOIN rooms r ON r.id = m.room_id LEFT JOIN users u ON u.id = m.user_id WHERE m.id = :m AND m.deleted = 0',
           [StrToInt(Ids[I])]) do
       try
         if not EOF then
           SendLines(Fields[0].AsString, '#' + Room.Slug, Fields[1].AsString, SiteUrl + '/m/' + Ids[I], False,
-            Fields[2].AsDateTime);
+            Fields[2].AsDateTime, Fields[3].AsString);
       finally
         Free;
       end;
@@ -558,10 +559,11 @@ end;
 
 { A line from a member the way IRC shows it; a message of several lines
   becomes several.  At, when it is old, goes in front (or in the
-  server-time tag a client asked for). }
-procedure TIrcClient.SendLines(const From, Target, Body, Link: string; Thread: boolean; At: TDateTime);
+  server-time tag a client asked for).  Via marks someone on another
+  network, whose nick may be a member's name here. }
+procedure TIrcClient.SendLines(const From, Target, Body, Link: string; Thread: boolean; At: TDateTime; const Via: string);
 var
-  Line, Head, Stamp: string;
+  Line, Head, Stamp, Shown: string;
   Action: boolean;
 begin
   Head := '';
@@ -571,7 +573,10 @@ begin
       Head := '@time=' + FormatDateTime('yyyy-mm-dd"T"hh:nn:ss".000Z"', At) + ' '
     else
       Stamp := '[' + FormatDateTime('mmm d hh:nn', UniversalTimeToLocal(At)) + '] ';
-  Head := Head + ':' + From + '!' + From + '@' + ServerName + ' PRIVMSG ' + Target + ' :';
+  Shown := From;
+  if Via <> '' then
+    Shown := From + '[' + Via + ']';
+  Head := Head + ':' + Shown + '!' + Shown + '@' + ServerName + ' PRIVMSG ' + Target + ' :';
   // /me arrives as *Name does something*.
   Action := Body.StartsWith('*' + From + ' ') and Body.EndsWith('*') and (Pos(#10, Body) = 0);
   if Action then
@@ -906,8 +911,8 @@ begin
     for I := 0 to Rooms.Count - 1 do
       Ids := Ids + IntToStr(PtrInt(Rooms.Objects[I])) + ',';
     SetLength(Ids, Length(Ids) - 1);
-    with Query('SELECT m.id, m.room_id, COALESCE(u.name, m.author), m.body, m.parent_id FROM messages m' +
-        ' LEFT JOIN users u ON u.id = m.user_id WHERE m.id > :l AND m.deleted = 0 AND m.room_id IN (' + Ids + ')' + ' ORDER BY m.id LIMIT 200', [LastMessage]) do
+    with Query('SELECT m.id, m.room_id, COALESCE(u.name, m.author), m.body, m.parent_id, CASE WHEN m.user_id IS NULL THEN r.bridge ELSE '''' END FROM messages m' +
+        ' JOIN rooms r ON r.id = m.room_id LEFT JOIN users u ON u.id = m.user_id WHERE m.id > :l AND m.deleted = 0 AND m.room_id IN (' + Ids + ')' + ' ORDER BY m.id LIMIT 200', [LastMessage]) do
     try
       while not EOF do
       begin
@@ -929,7 +934,7 @@ begin
         if (Room >= 0) and (Pos(',' + IntToStr(Id) + ',', ',' + Posted) = 0) then
         begin
           Slug := Rooms[Room];
-          SendLines(Fields[2].AsString, '#' + Slug, Fields[3].AsString, SiteUrl + '/m/' + IntToStr(Id), not Fields[4].IsNull, 0);
+          SendLines(Fields[2].AsString, '#' + Slug, Fields[3].AsString, SiteUrl + '/m/' + IntToStr(Id), not Fields[4].IsNull, 0, Fields[5].AsString);
         end;
         Next;
       end;

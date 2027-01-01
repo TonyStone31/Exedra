@@ -15,7 +15,7 @@ unit AppPage;
 
 interface
 
-uses JS, Web, WebOrWorker, app_helpers, app_notify, app_account, app_router, app_panel, app_profile, app_admin;
+uses JS, Web, WebOrWorker, app_helpers, app_menu, app_notify, app_account, app_router, app_panel, app_profile, app_admin;
 
 implementation
 
@@ -32,6 +32,13 @@ begin
     try
       await(LoadMe);
     except
+    end;
+  // parts this member may use and others may not add themselves here
+  if Truthy(Me.files) then
+    try
+      await(JSValue, TJSPromise.all(TJSArray(Me.files).map(function(Src: JSValue; Index: NativeInt; List: TJSArray): JSValue begin Result := LoadScript(Src); end)));
+    except
+      Failed(JSExceptValue);
     end;
   I := 0;
   while I < Parts.length do
@@ -76,23 +83,25 @@ begin
   StartHelpers;
   StartNotify;
   StartRouter;
+  StartMenu;
   StartAway;
   StartAdmin;
 
   // What another script, loaded after this one, can
-  // add: sidebar groups ({title, test, sigil, button, always}), things over
+  // add: sidebar groups ({title, test, sigil, button, always}, or {draw} for
+  // one that draws itself), things over
   // a room's messages, badges by a name, rooms for # completion and
   // /commands the page runs itself.
   Extras := TExtras(new(['groups', TJSArray.new, 'cards', TJSArray.new, 'badges', TJSArray.new, 'rooms', TJSArray.new, 'commands', TJSObject.new,
     'adminTabs', TJSArray.new, 'adminScripts', TJSArray.new, 'adminOverview', TJSArray.new, 'settingGroups', TJSObject.new,
     'accountLinks', TJSArray.new, 'places', TJSObject.new]));
   TJSObject(window)['Chat'] := new(['extras', Extras, 'me', Me, 'state', S, 'icons', Icons, 'el', SideEl, 'link', SideLink, 'icon', SideIcon, 'get', @Get,
-    'post', KeysPost, 'enc', @Enc, 'toast', @Toast, 'failed', @Failed, 'route', @Route, 'openPanel', @OpenPanel, 'ago', @Ago,
+    'post', KeysPost, 'enc', @Enc, 'toast', @Toast, 'failed', @Failed, 'route', @Route, 'openPanel', @OpenPanel, 'closePanel', @ClosePanel, 'renderSide', @RenderSide, 'ago', @Ago,
     'subTabs', @SubTabs, 'facts', @Facts, 'chip', @Chip, 'waiting', @Waiting, '$', @Find, 'stream', Stream, 'Site', SiteName,
     'iconButton', SideIconButton, 'sizeText', @SizeText, 'syncNow', @SyncNow, 'toggleMenu', @ToggleMenu,
     'locale', Locale, 'clock', @Clock, 'shared', @Shared, 'loadScript', @LoadScript, 'parts', Parts, 'body', Body,
     'panel', Panel, 'avatar', SideAvatar, 'dayLabel', @DayLabel, 'keepPinned', @KeepPinned, 'pinWatch', PinWatch,
-    'nearBottom', @NearBottom, 'may', @May, 'mayHere', @MayHere, 'notify', @Notify, 'popMenu', @PopMenu,
+    'nearBottom', @NearBottom, 'may', @May, 'mayHere', @MayHere, 'notify', @Notify, 'popMenu', @PopMenu, 'closeMenu', @CloseMenu,
     'joinForm', @JoinForm, 'confirmBox', @ConfirmBox, 'layerOpened', @LayerOpened, 'layerClosed', @LayerClosed,
     'offerNotifications', @OfferNotifications, 'subscribePush', @SubscribePush]);
 

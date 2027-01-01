@@ -1,7 +1,7 @@
 unit Admin_Chat;
 
-{ The chat's tabs of the admin page: the public channels, and who has private
-  channels and conversations. }
+{ The chat's tabs of the admin page: the public channels, who has private
+  channels and conversations, and the IRC networks shown here. }
 
 {$mode objfpc}
 {$modeswitch externalclass}
@@ -14,6 +14,7 @@ uses JS, Web, Admin_List;
 
 procedure AdminChannels(Box: TJSHTMLElement; Data: TJSObject);
 procedure AdminPrivate(Box: TJSHTMLElement);
+procedure AdminBridges(Box: TJSHTMLElement);
 
 implementation
 
@@ -24,6 +25,7 @@ type
     procedure append(const Name: string; Value: JSValue);
   end;
   TShow = reference to function: JSValue; async;
+  TShowFields = reference to function: TJSObject;
 
 procedure AdminChannels(Box: TJSHTMLElement; Data: TJSObject);
 var
@@ -328,6 +330,170 @@ begin
   TJSObject(Find)['placeholder'] := T('Find a member or channel');
   Find.addEventListener('input', TJSRawEventHandler(@Fill));
   TKit(Box).add(C.el('p', 'hint', T('Who talks in private and how much. What they say does not come here.')), Find, Body);
+  First := Show;
+  TJSPromise(First).catch(TJSPromiseResolver(C['failed']));
+end;
+
+// The IRC networks whose channels are shown here, and which channel is which.
+procedure AdminBridges(Box: TJSHTMLElement);
+var
+  Body, Again: TJSHTMLElement;
+  First: JSValue;
+
+  function Show: JSValue; async; forward;
+
+  function Input(Kind, Words, Hint: string; Now: JSValue): TJSHTMLElement;
+  begin
+    Result := C.el('input');
+    TJSObject(Result)['type'] := Kind;
+    if Kind = 'checkbox' then TJSObject(Result)['checked'] := Truthy(Now)
+    else TJSObject(Result)['value'] := Now;
+    TJSObject(Result)['placeholder'] := Hint;
+    Result.setAttribute('aria-label', Words);
+    Result.title := Words;
+  end;
+
+  function Tick(Field: TJSHTMLElement; Words: string): TJSHTMLElement;
+  begin
+    Result := C.el('label', 'aslabel', '');
+    TKit(Result).add(Field, ' ' + Words);
+  end;
+
+  function OnOff(Field: TJSHTMLElement): string;
+  begin
+    if Truthy(TJSObject(Field)['checked']) then Result := '1' else Result := '0';
+  end;
+
+  function Press(Words: string; Bad: boolean; Path, Ask: string; Fields: TShowFields): TJSHTMLElement;
+  var
+    Button: TJSHTMLElement;
+
+    procedure Click(E: TJSEvent); async;
+    begin
+      if (Ask <> '') and not window.confirm(Ask) then Exit;
+      TJSObject(Button)['disabled'] := True;
+      try
+        C.toast(await(JSValue, C.post(Path, Fields())));
+        await(JSValue, Show());
+      except
+        C.failed(JSExceptValue);
+      end;
+      TJSObject(Button)['disabled'] := False;
+    end;
+
+  begin
+    if Bad then Button := C.el('button', 'danger', Words) else Button := C.el('button', '', Words);
+    TJSObject(Button)['type'] := 'button';
+    Button.addEventListener('click', TJSRawEventHandler(@Click));
+    Result := Button;
+  end;
+
+  function Row(Cells: TJSArray): TJSHTMLElement;
+  var
+    Td: TJSHTMLElement;
+    N: NativeInt;
+  begin
+    Result := C.el('tr');
+    for N := 0 to Cells.length - 1 do
+    begin
+      Td := C.el('td');
+      Td.appendChild(TJSNode(Cells[N]));
+      Result.appendChild(Td);
+    end;
+  end;
+
+  function ChannelRow(Bridge, Channel: TJSObject): TJSHTMLElement;
+  var
+    Remote, Room, Open, Tools: TJSHTMLElement;
+    Known: boolean;
+    Save: string;
+  begin
+    Known := Truthy(Channel['id']);
+    Remote := Input('text', T('Channel on IRC'), '#channel', Either(Channel['remote'], ''));
+    Room := Input('text', T('Channel here'), T('channel-here'), Either(Channel['room'], ''));
+    TJSObject(Remote)['readOnly'] := Known;
+    TJSObject(Room)['readOnly'] := Known;
+    Open := Input('checkbox', T('Everyone can read it here'), '', Channel['open']);
+    if not Known then Save := T('Add') else if Truthy(Channel['held']) then Save := T('Join again') else Save := T('Save');
+    Tools := C.el('span', 'tools', '');
+    Tools.appendChild(Press(Save, False, '/api/admin/bridge/channel', '', function: TJSObject
+      begin
+        Result := new(['id', Either(Channel['id'], 0), 'bridge', Bridge['id'], 'remote', TJSObject(Remote)['value'],
+          'room', TJSObject(Room)['value'], 'open', OnOff(Open)]);
+      end));
+    if Known then
+      Tools.appendChild(Press(T('Remove'), True, '/api/admin/bridge/channel/delete', T('Stop showing %s here? The channel and what was said in it stay.', Channel['remote']),
+        function: TJSObject begin Result := new(['id', Channel['id']]); end));
+    Result := Row(Items(Remote, Room, Tick(Open, T('everyone can read it')), C.el('span', 'dim', Either(Channel['state'], '')), Tools));
+  end;
+
+  procedure AddBridge(Bridge: TJSObject);
+  var
+    Name, Host, Port, Nick, Password, Active, Table, Wrap, Tools: TJSHTMLElement;
+    Channels: TJSArray;
+    N: NativeInt;
+    Known: boolean;
+    Hint: string;
+  begin
+    Known := Truthy(Bridge['id']);
+    if Known then Body.appendChild(C.el('h2', '', Bridge['name'])) else Body.appendChild(C.el('h2', '', T('Add a network')));
+    if Known then Body.appendChild(C.el('p', 'hint', Either(Bridge['state'], T('Not connected yet'))));
+    Name := Input('text', T('Name'), T('Name'), Either(Bridge['name'], 'Libera.Chat'));
+    Host := Input('text', T('Server'), T('Server'), Either(Bridge['host'], 'irc.libera.chat'));
+    Port := Input('number', T('Port, with TLS'), '6697', Either(Bridge['port'], 6697));
+    Nick := Input('text', T('Nick of the relay''s own account'), T('Nick'), Either(Bridge['nick'], ''));
+    if Truthy(Bridge['has_password']) then Hint := T('Password (kept)') else Hint := T('Password');
+    Password := Input('password', T('Password of the relay''s own account'), Hint, '');
+    Password.setAttribute('autocomplete', 'new-password');
+    Active := Input('checkbox', T('Connected'), '', not Known or Truthy(Bridge['active']));
+    Tools := C.el('span', 'tools', '');
+    Tools.appendChild(Press(T('Save'), False, '/api/admin/bridge', '', function: TJSObject
+      begin
+        Result := new(['id', Either(Bridge['id'], 0), 'name', TJSObject(Name)['value'], 'host', TJSObject(Host)['value'],
+          'port', TJSObject(Port)['value'], 'nick', TJSObject(Nick)['value'], 'password', TJSObject(Password)['value'], 'active', OnOff(Active)]);
+      end));
+    if Known then
+      Tools.appendChild(Press(T('Remove'), True, '/api/admin/bridge/delete', T('Remove %s? The channels here and what was said in them stay.', Bridge['name']),
+        function: TJSObject begin Result := new(['id', Bridge['id']]); end));
+    Wrap := C.el('div', 'gridwrap');
+    Table := C.el('table', 'grid bridgegrid');
+    Table.appendChild(Row(Items(Name, Host, Port, Nick, Password, Tick(Active, T('on')), Tools)));
+    Wrap.appendChild(Table);
+    Body.appendChild(Wrap);
+    if not Known then Exit;
+    Wrap := C.el('div', 'gridwrap');
+    Table := C.el('table', 'grid bridgegrid');
+    Channels := TJSArray(Bridge['channels']);
+    for N := 0 to Channels.length - 1 do Table.appendChild(ChannelRow(Bridge, TJSObject(Channels[N])));
+    Table.appendChild(ChannelRow(Bridge, TJSObject.new));
+    Wrap.appendChild(Table);
+    Body.appendChild(Wrap);
+  end;
+
+  function Show: JSValue; async;
+  var
+    List: TJSArray;
+    N: NativeInt;
+  begin
+    List := await(TJSArray, C.get('/api/admin/bridges'));
+    TKit(Body).fill;
+    for N := 0 to List.length - 1 do AddBridge(TJSObject(List[N]));
+    AddBridge(TJSObject.new);
+  end;
+
+begin
+  Body := C.el('div');
+  Again := C.el('button', '', T('Refresh'));
+  TJSObject(Again)['type'] := 'button';
+  Again.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent)
+    var
+      Asked: JSValue;
+    begin
+      Asked := Show;
+      TJSPromise(Asked).catch(TJSPromiseResolver(C['failed']));
+    end));
+  TKit(Box).add(C.el('p', 'hint', T('Shows channels of an IRC network here, to read. Nothing written here goes there. Give the relay an account of its own on the network, and ask the operators of a channel before you add it.')),
+    Again, Body);
   First := Show;
   TJSPromise(First).catch(TJSPromiseResolver(C['failed']));
 end;

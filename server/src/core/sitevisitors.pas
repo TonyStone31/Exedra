@@ -1022,6 +1022,10 @@ begin
     Text.AddStrings(PastDays);
     try
       Text.SaveToFile(PastDaysFile + '.part');
+      {$ifdef windows}
+      // a file is not renamed over another there
+      DeleteFile(PastDaysFile);
+      {$endif}
       if not RenameFile(PastDaysFile + '.part', PastDaysFile) then
         Log('Visitors: the crawler counts by day could not be put in place');
     except

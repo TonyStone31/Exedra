@@ -36,7 +36,7 @@ type
   TMe = class external name 'Object'(TJSObject)
     name: string;
     can: TJSArray;
-    ignores, reactions, avatar, away, wrapped, verified, email, mailNotes, mailHours, readReceipts, prefs, password, closedNames: JSValue;
+    ignores, reactions, avatar, away, wrapped, verified, email, mailNotes, mailHours, readReceipts, prefs, password, closedNames, files: JSValue;
     autoAway: double;
   end;
 
@@ -228,9 +228,15 @@ end;
 function Get(const Url: string): JSValue; async;
 var
   Answer: TJSResponse;
+  Why: TJSError;
 begin
   Answer := await(TJSResponse, window.fetch(Url));
-  if not Answer.ok then raise TJSError.new(await(string, Answer.text()));
+  if not Answer.ok then
+  begin
+    Why := TJSError.new(await(string, Answer.text()));
+    TJSObject(Why)['status'] := Answer.status;
+    raise Why;
+  end;
   Result := Answer.json();
 end;
 
@@ -262,6 +268,9 @@ begin
   Words := TJSObject(Err)['message'];
   if not Truthy(Words) then Words := Text(Err);
   Remember('shown: ' + String(Words));
+  // the browser's own words for a server out of reach say nothing to people
+  if jsInstanceOf(Err, TJSObject(window)['TypeError']) and TJSRegexp.new('fetch|network|load failed', 'i').test(String(Words)) then
+    Words := T('The server cannot be reached. Try again in a moment.');
   Toast(Words, 'bad');
 end;
 
@@ -396,6 +405,8 @@ begin
   Me.readReceipts := Got['read_receipts'];
   Me.prefs := Got['prefs'];
   Me.password := Got['password'];
+  // scripts and styles of parts that not every member may use
+  if Truthy(Got['files']) then Me.files := Got['files'];
   Me.closedNames := Got['closed_names'];
   if Truthy(Got['reactions']) then Me.reactions := Got['reactions'];
 end;

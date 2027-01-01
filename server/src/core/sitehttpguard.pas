@@ -173,6 +173,8 @@ var
 begin
   Answer := TGuardResponse.Create(ARequest);
   Answer.FHeadOnly := ARequest.Method = 'HEAD';
+  // lines end the same way whatever this program runs on
+  Answer.Contents.LineBreak := #10;
   // set on every request, so a client cannot say it for itself: the
   // visitors log still writes HEAD for these
   ARequest.SetCustomHeader(HEAD_MARK, BoolToStr(Answer.FHeadOnly, '1', ''));
@@ -198,6 +200,9 @@ begin
       else if ContentType.StartsWith('application/json') then
         Content := RebaseJson(Content);
   end;
+  // FPC counts each line end as the system's own, two bytes on Windows
+  if (ContentStream = nil) and (Contents.Count > 0) then
+    ContentLength := Length(Content);
   inherited CollectHeaders(Headers);
 end;
 

@@ -1,7 +1,7 @@
 unit app_account;
 
-{ The site's page: the account row at the foot of the side, the form a
-  visitor joins with, and a small menu under a button. }
+{ The site's page: the account row at the foot of the side, and the
+  form a visitor joins with. }
 
 {$mode objfpc}
 {$modeswitch externalclass}
@@ -14,7 +14,6 @@ uses JS, Web, app_helpers;
 
 procedure RenderAccount;
 function JoinForm(Caption: JSValue): TEl;
-procedure PopMenu(Anchor: TJSElement; Items: TJSArray);
 
 implementation
 
@@ -143,49 +142,5 @@ end;
 
 // A small menu under a button: [caption, what it does] pairs.  Any click
 // closes it.
-procedure PopMenu(Anchor: TJSElement; Items: TJSArray);
-var
-  Menu: TEl;
-  Old: TJSNodeList;
-  R: TJSDOMRect;
-  Shown: double;
-  I: NativeInt;
-  Close: TJSRawEventHandler;
-
-  procedure Add(Item: TJSArray);
-  var
-    B: TEl;
-  begin
-    B := El('button', '', Item[0]);
-    B.kind := 'button';
-    B.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent)
-      begin
-        Menu.remove;
-        TJSFunction(Item[1]).call(TJSObject(Item));
-      end));
-    Menu.appendChild(B);
-  end;
-
-begin
-  Old := document.querySelectorAll('.popmenu');
-  for I := 0 to Old.length - 1 do TJSElement(Old[I]).remove;
-  Menu := El('nav', 'popmenu');
-  for I := 0 to Items.length - 1 do Add(TJSArray(Items[I]));
-  R := Anchor.getBoundingClientRect;
-  Menu.style.setProperty('left', String(JSValue(Min(R.left, window.innerWidth - 220))) + 'px');
-  Menu.style.setProperty('top', String(JSValue(R.bottom + 4)) + 'px');
-  document.body.appendChild(Menu);
-  // no room below, as beside the message box: it opens above the button
-  if Truthy(ShownPart) then Shown := ShownPart.height else Shown := window.innerHeight;
-  if R.bottom + 4 + Menu.offsetHeight > Shown then
-    Menu.style.setProperty('top', String(JSValue(Max(4, R.top - 4 - Menu.offsetHeight))) + 'px');
-  Close := TJSRawEventHandler(procedure(E: TJSEvent)
-    begin
-      if Menu.contains(TJSNode(E.target)) then Exit;
-      Menu.remove;
-      document.removeEventListener('click', Close);
-    end);
-  window.setTimeout(procedure begin document.addEventListener('click', Close); end);
-end;
 
 end.

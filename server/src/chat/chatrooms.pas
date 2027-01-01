@@ -26,6 +26,7 @@ type
     Archived: boolean;
     Private: boolean;
     AsSent: boolean;     // nobody changes or deletes a message here once it is sent
+    Bridge: string;      // 'irc' when what is said comes from there (ChatBridge)
   end;
 
   { Adds what a module knows about a room to its info. }
@@ -81,7 +82,7 @@ begin
 end;
 
 const
-  RoomColumns = 'SELECT id, slug, kind, title, topic, owner_id, post_policy, archived, private, as_sent FROM rooms ';
+  RoomColumns = 'SELECT id, slug, kind, title, topic, owner_id, post_policy, archived, private, as_sent, bridge FROM rooms ';
 
 function ReadRoom(const Where: string; const Values: array of variant): TRoom;
 begin
@@ -95,6 +96,7 @@ begin
   Result.Archived := False;
   Result.Private := False;
   Result.AsSent := False;
+  Result.Bridge := '';
   with Query(RoomColumns + Where, Values) do
   try
     if EOF then
@@ -109,6 +111,7 @@ begin
     Result.Archived := Fields[7].AsInteger = 1;
     Result.Private := Fields[8].AsInteger = 1;
     Result.AsSent := Fields[9].AsInteger = 1;
+    Result.Bridge := Fields[10].AsString;
   finally
     Free;
   end;
@@ -172,6 +175,8 @@ begin
     Result := Say('No channel by that name.')
   else if Room.Archived then
     Result := Say('This channel is archived.')
+  else if Room.Bridge <> '' then
+    Result := Say('This channel shows what is said on IRC. It is read only here.')
   else if IsMuted(Me.Id, Room.Id) then
     Result := Say('You are muted in this channel for now.')
   else if not RoomCan(Me, 'post', Room) then
@@ -334,7 +339,23 @@ var
 begin
   Result := TJSONObject.Create;
   for P in ['react', 'upload', 'pin', 'set-topic', 'delete-any', 'invite', 'kick', 'mute', 'set-room-roles'] do
-    Result.Add(P, (Me.Id > 0) and RoomCan(Me, P, Room));
+    // a relayed channel's topic is the one it has there
+    Result.Add(P, (Me.Id > 0) and RoomCan(Me, P, Room) and ((Room.Bridge = '') or (P <> 'set-topic')));
+end;
+
+{ The network and the channel a relayed channel shows: Libera.Chat #pascal }
+function BridgedFrom(const Room: TRoom): string;
+begin
+  Result := '';
+  if Room.Bridge = '' then
+    Exit;
+  with Query('SELECT b.name, c.remote FROM chat_bridge_channels c JOIN chat_bridges b ON b.id = c.bridge_id WHERE c.room_id = :r', [Room.Id]) do
+  try
+    if not EOF then
+      Result := Fields[0].AsString + ' ' + Fields[1].AsString;
+  finally
+    Free;
+  end;
 end;
 
 { GET /api/room?slug=  everything about a room except its messages }
@@ -362,7 +383,7 @@ begin
     'slug', Room.Slug, 'kind', Room.Kind, 'title', Room.Title, 'topic', Room.Topic, 'policy', Room.Policy, 'archived', Room.Archived,
     'private', Room.Private, 'owner', VarToStr(Value('SELECT name FROM users WHERE id = :u', [Room.OwnerId])), 'following',
     IsFollower(Me.Id, Room.Id), 'can_start', Why = '', 'why_not', Why, 'can_reply', (Room.Policy <> 'closed') or (Why = ''), 'as_sent',
-    Room.AsSent, 'can', RoomPermissions(Me, Room)]);
+    Room.AsSent, 'bridge', Room.Bridge, 'bridge_from', BridgedFrom(Room), 'can', RoomPermissions(Me, Room)]);
   for Hook in InfoHooks do
     Hook(Room, Me, Info);
   SendJSON(AResponse, Info);
@@ -560,7 +581,7 @@ begin
   if not NeedMember(ARequest, AResponse, Me) then
     Exit;
   Room := FindRoom(ARequest.ContentFields.Values['room']);
-  if not CanRead(Me, Room) or not RoomCan(Me, 'set-topic', Room) then
+  if not CanRead(Me, Room) or not RoomCan(Me, 'set-topic', Room) or (Room.Bridge <> '') then
   begin
     SendText(AResponse, 403, 'Only the channel''s owner or a moderator changes its topic.');
     Exit;
@@ -625,6 +646,7 @@ initialization
   // A room's own picture: a file token, as a member's avatar is.
   RegisterUpgrade('rooms-avatar', 'ALTER TABLE rooms ADD COLUMN avatar VARCHAR(40) NOT NULL DEFAULT ''''');
   RegisterUpgrade('rooms-as-sent', 'ALTER TABLE rooms ADD COLUMN as_sent TINYINT NOT NULL DEFAULT 0');
+  RegisterUpgrade('rooms-bridge', 'ALTER TABLE rooms ADD COLUMN bridge VARCHAR(16) NOT NULL DEFAULT ''''');
   // The channel each member opened last: where / takes them next time.
   RegisterUpgrade('users-last-room', 'ALTER TABLE users ADD COLUMN last_room VARCHAR(60) NOT NULL DEFAULT ''''');
   RegisterUpgrade('follows-notify', 'ALTER TABLE follows ADD COLUMN notify TINYINT NOT NULL DEFAULT 0');

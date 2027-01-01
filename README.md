@@ -15,7 +15,7 @@ native program, and the scripts that run in the browser are Pascal too,
 compiled to JavaScript with pas2js. It keeps its data in MariaDB, MySQL,
 PostgreSQL or SQLite, your choice.
 There are ready-built releases for Linux (x86_64 and 64-bit ARM, so a
-Raspberry Pi works) and FreeBSD.
+Raspberry Pi works), FreeBSD and 64-bit Windows.
 
 It runs [pascal.chat](https://pascal.chat), an unofficial community for
 Pascal developers. The wiki there holds nearly 7,000 pages recovered from
@@ -211,7 +211,8 @@ sudo sh install.sh
 ```
 
 On FreeBSD the same script installs the FreeBSD release. Run it as root,
-with `fetch` in place of `curl -fsSLO`.
+with `fetch` in place of `curl -fsSLO`. For Windows there is a zip:
+[INSTALL.md](INSTALL.md#on-windows) has the few steps.
 
 It starts on SQLite, so there is no database server to set up. To use
 MariaDB, MySQL or PostgreSQL, name it in the config file. A backup made
@@ -308,6 +309,8 @@ and say which. That decides what gets built first.
 - Benches: a channel for a page, opened from the corner button
   ([INSTALL.md, step 5](INSTALL.md#the-corner-chat-and-benches)).
 - An IRC side, so HexChat, WeeChat or irssi can join the same channels.
+- Channels of another IRC network shown on the site, to read.
+- My IRC: members use their own IRC account on the site, always connected.
 - Web Push notifications, and mail about missed messages.
 - An installable web app for phones.
 
@@ -359,7 +362,8 @@ younger than the server, so take it as a preview for now.
 
 ## Requirements
 
-- **To run it:** Linux on x86_64 or 64-bit ARM, or FreeBSD on x86_64.
+- **To run it:** Linux on x86_64 or 64-bit ARM, FreeBSD on x86_64, or
+  64-bit Windows.
 - **A database:** MariaDB, MySQL 8, PostgreSQL or SQLite.
 - **A proxy in front for TLS:** HAProxy, nginx or Caddy.
 - **To build it yourself:** Free Pascal 3.3.1 and Lazarus, with

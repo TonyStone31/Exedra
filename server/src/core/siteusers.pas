@@ -74,6 +74,9 @@ procedure RegisterRenameCheck(Check: TRenameCheck);
 { A unit adds to /api/me what its pages need to know about the member
   signed in (a preference of theirs it keeps). }
 procedure RegisterMeHook(Hook: TMeHook);
+{ For such a hook: a script or style sheet the site's page loads for this
+  member, of a part that not every member may use. }
+procedure AddMemberFile(Answer: TJSONObject; const Src: string);
 { A unit adds a yes or no of the member's own to the preferences on their
   profile: Name (lower case letters and underscores, starting with the
   unit's own word), the Words beside its checkbox, and what it is until
@@ -193,6 +196,19 @@ var
 threadvar
   MemberRequestId: string;
   RequestMember: TMember;
+
+procedure AddMemberFile(Answer: TJSONObject; const Src: string);
+var
+  Files: TJSONArray;
+begin
+  Files := Answer.Get('files', TJSONArray(nil));
+  if Files = nil then
+  begin
+    Files := TJSONArray.Create;
+    Answer.Add('files', Files);
+  end;
+  Files.Add(Src);
+end;
 
 procedure RegisterMeHook(Hook: TMeHook);
 begin

@@ -165,11 +165,25 @@ begin
       end, 4000 + Random * 6000);
 end;
 
+// Other parts of the page hear every ring too, and that the connection closed.
+procedure TellParts(Note: TJSObject);
+var
+  I: NativeInt;
+  P: TJSObject;
+begin
+  for I := 0 to C.parts.length - 1 do
+  begin
+    P := TJSObject(C.parts[I]);
+    if Truthy(P['heard']) then TJSFunction(P['heard']).call(P, Note);
+  end;
+end;
+
 procedure Heard(Note: TNote);
 var
   R: JSValue;
   One: TJSArray;
 begin
+  TellParts(Note);
   if Note.t = 'names' then
   begin
     Reload;
@@ -290,6 +304,7 @@ begin
       if not Truthy(Live.id) then Live.failures := Live.failures + 1;
       Live.id := '';
       Live.ws := nil;
+      TellParts(new(['t', 'closed']));
       Later(procedure begin ConnectLive; end, Live.wait);
       Live.wait := Min(Live.wait * 2, 30000);
     end);

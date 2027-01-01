@@ -54,15 +54,28 @@ var
 
 // ------------------------------------------------------------------ admin
 
+// A style sheet too, by its name.
 function LoadScript(Src: JSValue): JSValue;
 begin
   if not Scripts.has(Src) then
     Scripts.&set(Src, TJSPromise.new(procedure(Resolve, Reject: TJSPromiseResolver)
       var
         Script: TEl;
+        Address: string;
       begin
-        Script := El('script');
-        if Same(ScriptVersion, nil) then Script.src := String(Src) else Script.src := String(Src) + '?v=' + Enc(ScriptVersion);
+        Address := String(Src);
+        if not Same(ScriptVersion, nil) then Address := Address + '?v=' + Enc(ScriptVersion);
+        if TJSString(Src).endsWith('.css') then
+        begin
+          Script := El('link');
+          TJSObject(Script)['rel'] := 'stylesheet';
+          TJSObject(Script)['href'] := Address;
+        end
+        else
+        begin
+          Script := El('script');
+          Script.src := Address;
+        end;
         Script.whenLoaded := Resolve;
         Script.whenFailed := procedure
           begin

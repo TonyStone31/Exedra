@@ -13,6 +13,7 @@ uses
   WikiChat,
   Forum,
   Catalog,
+  MyIrc,
   SiteServer;
 
 begin

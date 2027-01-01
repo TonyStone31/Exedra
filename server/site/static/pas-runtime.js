@@ -1681,6 +1681,9 @@ rtl.module("System",[],function () {
     this.BeforeDestruction = function () {
     };
   });
+  this.Odd = function (A) {
+    return A&1 != 0;
+  };
   this.Trunc = function (A) {
     if (!Math.trunc) {
       Math.trunc = function(v) {
@@ -1691,6 +1694,10 @@ rtl.module("System",[],function () {
     }
     $mod.Trunc = Math.trunc;
     return Math.trunc(A);
+  };
+  this.Copy = function (S, Index, Size) {
+    if (Index<1) Index = 1;
+    return (Size>0) ? S.substring(Index-1,Index+Size-1) : "";
   };
   this.Pos = function (Search, InString) {
     return InString.indexOf(Search)+1;

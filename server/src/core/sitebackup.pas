@@ -1182,6 +1182,21 @@ begin
   end;
 end;
 
+{ The time of a file as a listing of its folder gives it: FileAge rounds to
+  two seconds on Windows, and the two would not be the same file. }
+function StampOf(const Path: string): TDateTime;
+var
+  Entry: TSearchRec;
+begin
+  Result := 0;
+  if FindFirst(Path, faAnyFile, Entry) = 0 then
+  try
+    Result := Entry.TimeStamp;
+  finally
+    FindClose(Entry);
+  end;
+end;
+
 { What the page shows for the file at Path: the manifest's summary, read
   once for a given size and time, and the last check. }
 function AboutBackup(const Name: string; Size: int64; Stamp: TDateTime): TJSONObject;
@@ -1284,7 +1299,7 @@ begin
     end;
     if not RenameFile(Part, BackupsFolder + Name) then
       raise Exception.Create('The finished file could not be named.');
-    About := AboutBackup(Name, SizeOfFile(BackupsFolder + Name), FileDateToDateTime(FileAge(BackupsFolder + Name)));
+    About := AboutBackup(Name, SizeOfFile(BackupsFolder + Name), StampOf(BackupsFolder + Name));
     try
       About.Add('checked', IsoUtc(LocalTimeToUniversal(Now)));
       About.Add('whole', True);
@@ -1353,7 +1368,7 @@ begin
       on E: Exception do
         Note := 'The file does not open as a zip: ' + E.Message;
     end;
-    About := AboutBackup(Name, SizeOfFile(BackupsFolder + Name), FileDateToDateTime(FileAge(BackupsFolder + Name)));
+    About := AboutBackup(Name, SizeOfFile(BackupsFolder + Name), StampOf(BackupsFolder + Name));
     try
       About.Delete('checked');
       About.Delete('whole');

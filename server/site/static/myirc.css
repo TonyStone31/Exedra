@@ -1,0 +1,126 @@
+/* My IRC (myirc.js): only what the chat does not have.  The left column, the
+   name over the lines, the message box, the menus, the side panel and a
+   phone's keyboard are the page's own (site.css). */
+
+/* ------------------------------------------------------ the left column */
+
+/* a small line over each network when there are more than one */
+.ircnet { display: flex; align-items: center; gap: 8px; margin: 6px 8px 2px; font-size: 12px; color: var(--side-dim); }
+.ircnet bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group .dot, .ircnet .dot { width: 8px; height: 8px; box-shadow: none; }
+.group .dot:not(.online, .away), .ircnet .dot:not(.online, .away) { background: var(--side-dim); }
+.room.gone .name { font-style: italic; opacity: .65; }
+
+/* ------------------------------------------------- the name and the topic */
+
+.irc-view .topic.open { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 30vh; overflow-y: auto; }
+.ircwho { display: inline-flex; align-items: center; gap: 5px; width: auto; padding: 0 8px; }
+.ircwho .count { font-size: 12px; font-weight: 600; line-height: 1; }
+/* with a keyboard open the card gives way, never the message box */
+.irc-view #card { flex: 0 1 auto; min-height: 0; max-height: calc(var(--shown-height, 100dvh) * .4); overflow-y: auto; }
+.ircsteps { margin: 12px 20px 0; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-soft); font-size: 14px; }
+.ircsteps summary { cursor: pointer; font-weight: 600; }
+.ircsteps p { margin: 8px 0; }
+.ircsteps ul { margin: 0; padding-inline-start: 20px; display: grid; gap: 8px; }
+.ircsteps code { display: block; width: fit-content; max-width: 100%; margin: 3px 0; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--code-bg); font-size: 13px; overflow-wrap: anywhere; user-select: all; }
+.irc-empty #card { margin: auto; max-height: 100%; }
+.irc-empty #stream, .irc-empty #typing, .irc-empty .ircunder { display: none; }
+.ircempty { max-width: 520px; padding: 24px; text-align: center; color: var(--dim); }
+.ircempty h1 { margin: 0 0 8px; font-size: 24px; color: var(--ink); }
+
+/* ------------------------------------------------------------- the lines */
+
+.irc-view #stream { overflow-anchor: none; }
+.irctop { margin: 0; padding: 8px 20px; min-height: 36px; text-align: center; font-size: 13px; }
+.ircline { position: relative; overflow: clip; display: grid; grid-template-columns: 52px 20px 126px minmax(0, 1fr); column-gap: 8px; padding: 2px 20px; }
+.ircline:hover { background: var(--msg-hover); }
+.ircline > time { color: var(--faint); font-size: 12px; line-height: 22.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ircline > .nick { text-align: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ircline > .mark { text-align: end; color: var(--faint); }
+.ircline .words { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.ircline .nick { font-weight: 700; cursor: pointer; }
+.ircline .nick:hover { text-decoration: underline; }
+.ircline.own .nick { cursor: default; text-decoration: none; }
+.ircline.is-action .words { font-style: italic; }
+.ircline.is-notice .words { color: var(--dim); }
+.ircline.is-notice > .mark { font-size: 12px; line-height: 22.5px; }
+.ircline.event .words { color: var(--dim); font-size: 13.5px; }
+.ircline.is-error .words { color: var(--red); }
+.ircline.mention { background: var(--mention); box-shadow: inset 3px 0 var(--amber); }
+/* a nick's color: the site's own, which fit both themes */
+.nick-0 { color: var(--d); } .nick-1 { color: var(--teal); } .nick-2 { color: var(--k); } .nick-3 { color: var(--n); }
+.nick-4 { color: var(--s); } .nick-5 { color: var(--red); } .nick-6 { color: var(--amber); }
+.nick-7 { color: color-mix(in srgb, var(--k), var(--d)); } .nick-8 { color: color-mix(in srgb, var(--k), var(--red)); }
+.nick-9 { color: color-mix(in srgb, var(--teal), var(--d)); }
+/* the arrow that opens a line's menu, drawn as on the chat's messages */
+.ircline .more { position: relative; margin-top: 1px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); opacity: .5; }
+.ircline .more::before { content: ""; position: absolute; inset: -2px -6px; }
+.ircline:hover .more, .ircline .more:focus-visible { opacity: 1; }
+.ircline .more:hover { background: var(--bg); color: var(--ink); box-shadow: inset 0 0 0 1px var(--faint); }
+/* joins and quits as one line */
+.foldline { display: block; width: 100%; padding: 2px 20px 2px 242px; border: 0; border-radius: 0; background: none; color: var(--faint); font-size: 13px; text-align: start; }
+.foldline::before { content: "\203A"; display: inline-block; width: 12px; margin-inline-start: -12px; }
+.foldline[aria-expanded=true]::before { transform: rotate(90deg); }
+[dir=rtl] .foldline { padding: 2px 242px 2px 20px; }
+.foldline:hover { color: var(--ink); }
+
+.ircunder { position: relative; flex: none; height: 0; }
+#ircdown { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 4; padding: 5px 14px; border-radius: 16px;
+  border: 1px solid var(--pop-line); background: var(--bg); box-shadow: var(--shadow); font-size: 13px; font-weight: 600; white-space: nowrap; }
+#ircdown.fresh { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+
+.irchint { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: var(--bg-soft); border: 1px solid var(--line);
+  color: var(--dim); font-size: 14px; }
+.irchint span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* ------------------------------------------------------ menus and people */
+
+.ircreact .emojis { display: flex; }
+.ircreact { padding-bottom: 2px; border-bottom: 1px solid var(--line); }
+/* a channel may have a thousand people */
+button.person { width: 100%; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: start; content-visibility: auto;
+  contain-intrinsic-size: auto 29px; }
+button.person:hover { background: var(--hover); }
+button.person .nick { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ------------------------------------------------------------- the forms */
+
+.ircdialog { width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 20px 22px; border: 1px solid var(--pop-line); border-radius: 14px;
+  background: var(--bg); color: var(--ink); box-shadow: var(--shadow); }
+.ircdialog::backdrop { background: rgba(5, 8, 12, .5); }
+.ircdialog form, .ircdialog .ownserver { display: grid; gap: 12px; }
+.ircdialog h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.ircdialog label { display: grid; gap: 4px; }
+.ircdialog .caption { font-size: 14px; font-weight: 600; }
+.ircdialog input, .ircdialog select { width: 100%; min-width: 0; }
+.ircdialog small, .dialognote { color: var(--dim); font-size: 13px; }
+.dialognote { margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-soft); }
+.ircwrong { margin: 0; color: var(--red); overflow-wrap: anywhere; }
+.dialogtools { display: flex; gap: 10px; }
+.irccommands { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: 14px; }
+.irccommands dt { font-family: "JetBrains Mono", "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+.irccommands dd { margin: 0; color: var(--dim); }
+
+/* ---------------------------------------------------------------- narrow */
+
+@media (max-width: 860px) { button.person { padding-block: 6px; contain-intrinsic-size: auto 35px; } }
+@media (max-width: 700px) {
+  /* time and nick on the line itself: the words get the width */
+  .ircline { display: block; padding: 3px 12px 3px 38px; }
+  [dir=rtl] .ircline { padding: 3px 38px 3px 12px; }
+  .ircline .more { position: absolute; inset-inline-start: 10px; top: 4px; margin: 0; }
+  .ircline > time { margin-inline-end: 6px; font-size: 11px; }
+  .ircline > .nick { margin-inline-end: 6px; }
+  .ircline > .mark { margin-inline-end: 4px; }
+  .ircline > .mark:empty { display: none; }
+  .ircline .words { display: inline; }
+  .ircline .words[dir=auto] { unicode-bidi: isolate; }
+  .foldline, [dir=rtl] .foldline { padding: 3px 12px 3px 50px; }
+  [dir=rtl] .foldline { padding: 3px 50px 3px 12px; }
+  .irc-view .day, .irc-view .divider { margin-inline: 12px; }
+  .ircsteps { margin: 8px 10px 0; }
+  .irccommands { grid-template-columns: minmax(0, 1fr); }
+  .irccommands dd { margin-bottom: 6px; }
+}
+@media (pointer: coarse) { .ircdialog input, .ircdialog select { font-size: 16px; } }

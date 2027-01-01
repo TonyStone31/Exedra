@@ -93,6 +93,8 @@ rtl.module("KeysPage",["System","JS","Web","weborworker"],function () {
     } catch ($e) {
     };
     await $mod.Post("/api/signout",new Object());
+    $impl.ForgetIrc(window.sessionStorage);
+    $impl.ForgetIrc(window.localStorage);
     try {
       await $impl.KeyStore("readwrite",function (S) {
         var Result = null;
@@ -606,6 +608,16 @@ rtl.module("KeysPage",["System","JS","Web","weborworker"],function () {
       if (Boolean(Answer["wrapped"])) {
         await $impl.OpenWrapped(Keys,Answer["name"],Answer["wrapped"])}
        else await $mod.SetupKeys(Answer["name"],Password);
+    };
+    $impl.ForgetIrc = function (Store) {
+      var Key = "";
+      try {
+        for (var $in = Object.keys(Store), $l = 0, $end = rtl.length($in) - 1; $l <= $end; $l++) {
+          Key = $in[$l];
+          if (Key.startsWith("myirc-")) Store.removeItem(Key);
+        };
+      } catch ($e) {
+      };
     };
     $impl.EmailBox = function (Form) {
       var Result = null;

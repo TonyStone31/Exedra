@@ -50,7 +50,7 @@ function SafeGetTo(Dog: TWatchdog; const Url, Agent: string; Target: TStream; Ca
 implementation
 
 uses
-  SysUtils, Math, URIParser, ssockets, Sockets, netdb, SiteTls;
+  SysUtils, Math, URIParser, ssockets, Sockets, SiteNames, SiteTls;
 
 type
   TPublicPeer = class(TSocketHandler)

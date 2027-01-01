@@ -540,7 +540,19 @@ begin
     begin
       ConnectionType := 'SQLite3';
       LibraryName := Config.ReadString('database', 'library', {$ifdef unix}'libsqlite3.so.0'{$else}'sqlite3.dll'{$endif});
-      Enabled := True;
+      try
+        Enabled := True;
+      except
+        on E: Exception do
+        begin
+          // said to whoever starts it, not as a fault of the program
+          WriteLn(StdErr, 'The SQLite library ', LibraryName, ' cannot be opened.');
+          {$ifdef windows}
+          WriteLn(StdErr, 'Put the 64-bit sqlite3.dll beside exedra.exe: https://sqlite.org/download.html, "Precompiled Binaries for Windows".');
+          {$endif}
+          Halt(1);
+        end;
+      end;
     end;
   end
   else if Config.ReadString('database', 'server', '') = 'postgres' then
