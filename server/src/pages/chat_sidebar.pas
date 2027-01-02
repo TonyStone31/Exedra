@@ -57,6 +57,7 @@ type
     notify: string;
     mentions: double;
     unread: double;
+    in_my_irc: JSValue;   // read in My IRC too, which counts what is new
   end;
   // A private conversation as the list has it.
   TDm = class external name 'Object'(TJSObject)
@@ -193,10 +194,14 @@ var
 begin
   Items := TJSArray.new;
   if (Me.name = '') or (R.kind = 'shelf') then Exit(Items);
-  if R.notify <> 'none' then Items.push(TJSArray._of(T('Silence channel'), procedure begin SetNotify(R, 'none'); end));
-  if R.notify <> 'mentions' then Items.push(TJSArray._of(T('Mentions only'), procedure begin SetNotify(R, 'mentions'); end));
-  if Truthy(R.notify) and (R.notify <> 'all') then
-    Items.push(TJSArray._of(T('Notify about everything'), procedure begin SetNotify(R, 'all'); end));
+  // one read in My IRC too is counted and muted there
+  if not Truthy(R.in_my_irc) then
+  begin
+    if R.notify <> 'none' then Items.push(TJSArray._of(T('Silence channel'), procedure begin SetNotify(R, 'none'); end));
+    if R.notify <> 'mentions' then Items.push(TJSArray._of(T('Mentions only'), procedure begin SetNotify(R, 'mentions'); end));
+    if Truthy(R.notify) and (R.notify <> 'all') then
+      Items.push(TJSArray._of(T('Notify about everything'), procedure begin SetNotify(R, 'all'); end));
+  end;
   Items.push(TJSArray._of(T('Leave channel'), procedure begin LeaveRoom(R); end));
   if R.&private and Truthy(R.owner) then Items.push(TJSArray._of(T('Delete channel'), procedure begin DeleteRoom(R); end));
   Result := Items;
@@ -321,6 +326,7 @@ var
     if R.kind = 'shelf' then Href := '/u/' + Enc(R.title) else Href := '/p/' + Enc(R.slug);
     A := Link(Href, 'room');
     A.dataset['slug'] := R.slug;
+    if Truthy(R.in_my_irc) then A.title := T('You are in this channel in My IRC too. New messages are counted there.');
     if R.slug = S.room then A.classList.add('active');
     // a silenced channel keeps quiet: no unread mark and no badge; one on
     // mentions only shows the mention badge alone

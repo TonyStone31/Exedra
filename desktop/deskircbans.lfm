@@ -1,0 +1,153 @@
+object IrcBansForm: TIrcBansForm
+  Left = 10
+  Height = 460
+  Top = 10
+  Width = 660
+  Caption = 'Banned people'
+  ClientHeight = 460
+  ClientWidth = 660
+  Constraints.MinHeight = 300
+  Constraints.MinWidth = 460
+  Position = poMainFormCenter
+  OnShow = FormShow
+  object Head: TPanel
+    Left = 12
+    Height = 32
+    Top = 12
+    Width = 636
+    Align = alTop
+    AutoSize = True
+    BorderSpacing.Left = 12
+    BorderSpacing.Top = 12
+    BorderSpacing.Right = 12
+    BevelOuter = bvNone
+    TabOrder = 0
+    object WhichLabel: TLabel
+      AnchorSideTop.Control = Which
+      AnchorSideTop.Side = asrCenter
+      Left = 0
+      Height = 17
+      Top = 8
+      Width = 20
+      Caption = 'Show'
+      Visible = False
+    end
+    object Which: TComboBox
+      AnchorSideLeft.Control = WhichLabel
+      AnchorSideLeft.Side = asrBottom
+      Left = 30
+      Height = 32
+      Top = 0
+      Width = 320
+      BorderSpacing.Left = 10
+      ItemIndex = 0
+      Items.Strings = (
+        'Banned: cannot join'
+        'Quiet: can read but not talk'
+      )
+      OnChange = WhichChange
+      Style = csDropDownList
+      TabOrder = 0
+      Text = 'Banned: cannot join'
+      Visible = False
+    end
+  end
+  object Masks: TListView
+    Left = 12
+    Height = 300
+    Top = 56
+    Width = 636
+    Align = alClient
+    BorderSpacing.Around = 12
+    Columns = <
+      item
+        Caption = 'Address'
+        Width = 360
+      end
+      item
+        Caption = 'Set by'
+        Width = 140
+      end
+      item
+        Caption = 'Date'
+        Width = 110
+      end>
+    HideSelection = False
+    MultiSelect = True
+    ReadOnly = True
+    RowSelect = True
+    TabOrder = 1
+    ViewStyle = vsReport
+    OnKeyDown = MasksKeyDown
+    OnSelectItem = MasksSelect
+  end
+  object Note: TLabel
+    Left = 12
+    Height = 17
+    Top = 380
+    Width = 636
+    Align = alBottom
+    BorderSpacing.Left = 12
+    BorderSpacing.Right = 12
+    BorderSpacing.Bottom = 10
+    Caption = ''
+    ShowAccelChar = False
+    WordWrap = True
+  end
+  object Foot: TPanel
+    Left = 12
+    Height = 34
+    Top = 414
+    Width = 636
+    Align = alBottom
+    AutoSize = True
+    BorderSpacing.Left = 12
+    BorderSpacing.Right = 12
+    BorderSpacing.Bottom = 12
+    BevelOuter = bvNone
+    TabOrder = 2
+    object RemoveButton: TButton
+      Left = 0
+      Height = 34
+      Top = 0
+      Width = 110
+      Align = alLeft
+      AutoSize = True
+      Caption = 'Remove from the list'
+      OnClick = RemoveClick
+      TabOrder = 0
+      Visible = False
+    end
+    object CloseButton: TButton
+      Left = 526
+      Height = 34
+      Top = 0
+      Width = 110
+      Align = alRight
+      AutoSize = True
+      Cancel = True
+      Caption = 'Close'
+      ModalResult = 11
+      TabOrder = 2
+    end
+    object RefreshButton: TButton
+      Left = 410
+      Height = 34
+      Top = 0
+      Width = 110
+      Align = alRight
+      AutoSize = True
+      BorderSpacing.Right = 8
+      Caption = 'Refresh'
+      OnClick = RefreshClick
+      TabOrder = 1
+    end
+  end
+  object Wait: TTimer
+    Enabled = False
+    Interval = 400
+    OnTimer = WaitTimer
+    Left = 300
+    Top = 200
+  end
+end

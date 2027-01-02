@@ -1884,6 +1884,107 @@ rtl.module("myirc_forms",["System","JS","Web","chat_shared","myirc_shared"],func
     Name.focus();
     Name.setSelectionRange(1,1);
   };
+  this.ShowBans = function (B) {
+    var D = $impl.TOpened.$new();
+    var Which = null;
+    var Note = null;
+    var List = null;
+    var Round = 0;
+    function Kind() {
+      var Result = "";
+      Result = Which.value;
+      return Result;
+    };
+    function Put(Got) {
+      var M = null;
+      var Row = null;
+      var Words = null;
+      var Said = "";
+      function AddButton(Mask) {
+        Row.appendChild(pas.myirc_shared.Button("",window.t("Remove"),function () {
+          Load(Mask);
+        }));
+        Row.lastElementChild.setAttribute("aria-label",window.t("Remove %s",Mask));
+      };
+      Which.parentElement.hidden = !Got.quiets;
+      List.textContent = "";
+      for (var $in = Got.items, $l = 0, $end = rtl.length($in) - 1; $l <= $end; $l++) {
+        M = $in[$l];
+        Row = pas.myirc_shared.El("li",undefined,undefined);
+        Words = pas.myirc_shared.El("div",undefined,undefined);
+        Words.appendChild(pas.myirc_shared.El("b","",M.mask));
+        Said = "";
+        if (M.by !== "") Said = window.t("by %s",M.by);
+        if (M.at !== "") Said = (Said + " " + (new Date(M.at)).toLocaleDateString()).trim();
+        if (Said !== "") Words.appendChild(pas.myirc_shared.El("small","",Said));
+        Row.appendChild(Words);
+        if (Got.operator) AddButton(M.mask);
+        List.appendChild(Row);
+      };
+      if ((rtl.length(Got.items) === 0) && (Got.problem === "")) {
+        Note.textContent = window.t("Nobody is on this list.")}
+       else if (!Got.operator) {
+        Note.textContent = window.t("Only the channel's operators can remove a line.")}
+       else Note.textContent = window.t("Each line is an address. * stands for anything.");
+      $impl.Say(D,Got.problem);
+    };
+    async function Load(Remove) {
+      var Mine = 0;
+      var Got = null;
+      var Asked = null;
+      var Node = null;
+      var I = 0;
+      Round += 1;
+      Mine = Round;
+      $impl.Say(D,"");
+      Note.textContent = window.t("Asking the network…");
+      if (Remove === "") List.textContent = "";
+      for (var $l = 0, $end = List.querySelectorAll("button").length - 1; $l <= $end; $l++) {
+        I = $l;
+        Node = List.querySelectorAll("button").item(I);
+        Node.disabled = true;
+      };
+      try {
+        Asked = pas.JS.New(["buffer",B.id,"list",Kind()]);
+        if (Remove !== "") Asked["remove"] = Remove;
+        await pas.myirc_shared.Ask("/api/myirc/masks",Asked);
+        do {
+          await new Promise(function (Done, Fail) {
+            window.setTimeout(Done,400);
+          });
+          if ((Mine !== Round) || !D.Box.isConnected) return;
+          Got = await pas.chat_shared.Get("/api/myirc/masks?buffer=" + String(B.id) + "&list=" + Kind());
+        } while (!(Got.state !== "waiting"));
+        if ((Mine !== Round) || !D.Box.isConnected) return;
+        if (Got.state === "none") Got.problem = window.t("This network is not connected.");
+        Put(Got);
+      } catch ($e) {
+        if ((Mine === Round) && D.Box.isConnected) {
+          Note.textContent = "";
+          List.textContent = "";
+          $impl.Say(D,$impl.Why($e));
+        };
+      };
+    };
+    function Choice(Value, Words) {
+      var Result = null;
+      Result = pas.myirc_shared.El("option","",Words);
+      Result.value = Value;
+      return Result;
+    };
+    Round = 0;
+    Which = pas.myirc_shared.El("select",undefined,undefined);
+    Which.append(Choice("bans",window.t("Banned: cannot join")),Choice("quiets",window.t("Quiet: can read but not talk")));
+    Note = pas.myirc_shared.El("small",undefined,undefined);
+    Note.setAttribute("role","status");
+    List = pas.myirc_shared.El("ul","ircbans",undefined);
+    D.$assign($impl.OpenDialog(window.t("Banned people in %s",B.name),"",[$impl.Field(window.t("List"),Which,""),Note,List],null));
+    Which.parentElement.hidden = true;
+    pas.myirc_shared.Hear(Which,"change",function (E) {
+      Load("");
+    });
+    Load("");
+  };
   this.ShowCommands = function () {
     var List = null;
     function Add(Command, Words) {
@@ -2206,6 +2307,9 @@ rtl.module("myirc_list",["System","JS","Web","chat_shared","myirc_shared"],funct
         pas.myirc_forms.NetworkForm(N);
       },"edit",""));
     };
+    if ((B.kind === "channel") && B.joined) Items.push(pas.myirc_shared.Item(window.t("Banned people"),function () {
+      pas.myirc_forms.ShowBans(B);
+    },"lock",""));
     if (B.muted) {
       Items.push(pas.myirc_shared.Item(window.t("Stop muting"),function () {
         $impl.Change("mute",pas.JS.New(["buffer",B.id,"on","0"]),"");

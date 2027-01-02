@@ -18,12 +18,10 @@ There are ready-built releases for Linux (x86_64 and 64-bit ARM, so a
 Raspberry Pi works), FreeBSD and 64-bit Windows.
 
 It runs [pascal.chat](https://pascal.chat), an unofficial community for
-Pascal developers. The wiki there holds nearly 7,000 pages recovered from
-an archive of the official Free Pascal wiki, kept as a large set of real
-data to test with. The catalog lists nearly 30,000 projects we gathered
-ourselves for the same reason. Some day it may grow into part of a
-package manager, or a directory of applications you can install and try
-out in a container. For now those are ideas.
+Pascal developers. The catalog there lists nearly 30,000 projects we
+gathered ourselves, as a large set of real data to test with. Some day it
+may grow into part of a package manager, or a directory of applications
+you can install and try out in a container. For now those are ideas.
 
 | | |
 |---|---|

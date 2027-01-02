@@ -93,7 +93,7 @@ when a newer `rev` arrives. `read` marks the channel read up to a message id.
 
 | Request | Notes |
 |---|---|
-| `GET /api/rooms` | the member's followed channels (public channels for guests) |
+| `GET /api/rooms` | the member's followed channels (public channels for guests). A relayed channel the member is in through My IRC too has `in_my_irc`, and `unread` 0: what is new is counted in My IRC |
 | `GET /api/room?slug=` | one channel: kind, topic, owner, private, following, policy (`all`, `readonly`: some members start messages and anyone replies, `closed`: only those members write at all, or `owner`), can_start, can_reply, why_not, as_sent (true where nobody changes or deletes a message once it is sent), can (what this member may do there), and anything that added units put there; opening a channel makes it the one `/` brings the member back to |
 | `GET /api/room/members?room=` | a private channel's members, or who holds a role in a public one: name, avatar, roles, owner, `away`, and `online` (seen on some page in the last two minutes) |
 | `GET /api/room/people?room=` | who is in the IRC channel that a relayed channel shows: `count` (-1 while not known) and `people`, each with `name` and `rank` (`operator`, `voice` or empty), operators first. A visitor gets the count alone. 404 for any other channel |
@@ -275,6 +275,8 @@ it.
 | `GET /api/myirc/lines?buffer=` | `lines` and `more`; with `before` or `after` a line's id, and `limit` up to 200 |
 | `GET /api/myirc/search?buffer=&q=` | `lines` with these words in them, newest first, 50 at a time, and `more`; `before` a line's id for older ones |
 | `GET /api/myirc/people?buffer=` | who is in the channel, with `rank`, and `away` for those who are |
+| `POST /api/myirc/masks` | `buffer`, and `list`: `bans` or `quiets`. Asks the network for the list. `remove` has masks to take off it first, one on each line, 60 at most |
+| `GET /api/myirc/masks?buffer=&list=` | what came: `state` (`waiting`, `done`, or `none` when nothing was asked), `items` with `mask`, `by` and `at`, `problem` in words, `operator` (the member may remove lines) and `quiets` (the network has such a list) |
 | `POST /api/myirc/network` | `id` (0 for a new one), `name`, `host`, `port`, `nick`, `alt`, `realname` |
 | `POST /api/myirc/network/active`, `/network/delete` | `id`, and `on` for the first |
 | `POST /api/myirc/login/keep`, `/login/forget` | `id`: log in with a certificate from now on, or stop |

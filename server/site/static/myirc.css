@@ -133,6 +133,11 @@ button.person .nick { overflow: hidden; text-overflow: ellipsis; white-space: no
 .dialognote { margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-soft); }
 .ircwrong { margin: 0; color: var(--red); overflow-wrap: anywhere; }
 .dialogtools { display: flex; gap: 10px; }
+.ircdialog label[hidden] { display: none; }
+.ircbans { display: grid; gap: 6px; max-height: min(50dvh, 420px); margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.ircbans li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.ircbans li div { flex: 1; min-width: 0; display: grid; }
+.ircbans b { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .irccommands { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: 14px; }
 .irccommands dt { font-family: "JetBrains Mono", "Fira Code", ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
 .irccommands dd { margin: 0; color: var(--dim); }

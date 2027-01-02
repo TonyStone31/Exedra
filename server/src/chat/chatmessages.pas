@@ -53,6 +53,11 @@ function AllWordStarts(const Column, Prefix: string; Count: integer): string;
 function CommandResult(const Post, Info: string; const Go: string = ''): TCommandResult;
 function Say(const Me: TMember; Room: TRoom; Parent: integer; Body: string; const Files: string; out Info, Go: string; out Status: integer; Re: integer = 0): integer;
 
+var
+  { Set by My IRC: the relayed rooms whose IRC channel the member is in there
+    themself, as ,3,17, or nothing. What is new in them is counted there. }
+  ReadElsewhere: function(const Me: TMember): string = nil;
+
 implementation
 
 uses
@@ -271,7 +276,7 @@ end;
 
 function RoomsList(const Me: TMember): TJSONArray;
 var
-  BannedSees: string;
+  BannedSees, Twice: string;
   Item: TJSONObject;
   Mentions: TStringList;
   I: integer;
@@ -297,6 +302,9 @@ begin
   BannedSees := '';
   if Me.Banned then
     BannedSees := ' AND r.private = 0';
+  Twice := '';
+  if Assigned(ReadElsewhere) then
+    Twice := ReadElsewhere(Me);
   // Mentions not yet read, by room.  Only mentions newer than the oldest
   // place the member has read to are looked at.
   Mentions := TStringList.Create;
@@ -324,8 +332,14 @@ begin
         Item := TJSONObject.Create(['slug', Fields[1].AsString, 'kind', Fields[2].AsString, 'title', Fields[3].AsString, 'topic',
           Fields[4].AsString, 'private', Fields[5].AsInteger = 1, 'mentions', StrToIntDef(Mentions.Values[Fields[0].AsString], 0), 'avatar',
           AvatarUrl(Fields[8].AsString), 'owner', Fields[9].AsInteger = Me.Id, 'notify', NotifyWord(Fields[10].AsInteger), 'bridge', Fields[11].AsString]);
+        // one the member reads in My IRC too is counted there alone
+        if Pos(',' + Fields[0].AsString + ',', Twice) > 0 then
+        begin
+          Item.Add('in_my_irc', True);
+          Item.Add('unread', 0);
+        end
         // Rooms nothing new was said in cost nothing more.
-        if Fields[7].AsInteger > Fields[6].AsInteger then
+        else if Fields[7].AsInteger > Fields[6].AsInteger then
           Item.Add('unread', -Fields[0].AsInteger)   // counted below
         else
           Item.Add('unread', 0);

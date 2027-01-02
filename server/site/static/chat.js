@@ -3854,6 +3854,7 @@ rtl.module("chat_sidebar",["System","JS","Web","chat_shared"],function () {
        else Href = "/p/" + pas.chat_shared.Enc(R.slug);
       A = pas.chat_shared.Link(Href,"room",undefined);
       A.dataset["slug"] = R.slug;
+      if (Boolean(R.in_my_irc)) A.title = window.t("You are in this channel in My IRC too. New messages are counted there.");
       if (R.slug === pas.chat_shared.S.room) A.classList.add("active");
       Quiet = R.notify === "none";
       if (Quiet) A.classList.add("quiet");
@@ -4349,15 +4350,17 @@ rtl.module("chat_sidebar",["System","JS","Web","chat_shared"],function () {
       var Items = null;
       Items = new Array();
       if ((pas.chat_shared.Me.name === "") || (R.kind === "shelf")) return Items;
-      if (R.notify !== "none") Items.push(Array.of(window.t("Silence channel"),function () {
-        $impl.SetNotify(R,"none");
-      }));
-      if (R.notify !== "mentions") Items.push(Array.of(window.t("Mentions only"),function () {
-        $impl.SetNotify(R,"mentions");
-      }));
-      if (Boolean(R.notify) && (R.notify !== "all")) Items.push(Array.of(window.t("Notify about everything"),function () {
-        $impl.SetNotify(R,"all");
-      }));
+      if (!Boolean(R.in_my_irc)) {
+        if (R.notify !== "none") Items.push(Array.of(window.t("Silence channel"),function () {
+          $impl.SetNotify(R,"none");
+        }));
+        if (R.notify !== "mentions") Items.push(Array.of(window.t("Mentions only"),function () {
+          $impl.SetNotify(R,"mentions");
+        }));
+        if (Boolean(R.notify) && (R.notify !== "all")) Items.push(Array.of(window.t("Notify about everything"),function () {
+          $impl.SetNotify(R,"all");
+        }));
+      };
       Items.push(Array.of(window.t("Leave channel"),function () {
         $impl.LeaveRoom(R);
       }));
@@ -4689,7 +4692,7 @@ rtl.module("chat_live",["System","JS","Web","chat_shared"],function () {
             return Result;
           });
           if (R) {
-            if (!R.unread) {
+            if (!R.unread && !Boolean(R.in_my_irc)) {
               R.unread = 1;
               pas.chat_sidebar.RenderSidebar();
             };

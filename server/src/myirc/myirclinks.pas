@@ -47,6 +47,12 @@ procedure IgnoresChanged(NetworkId: integer);
 function SetByHost(NetworkId: integer; const Chan, Nick, Mode, Why: string; Kick: boolean): boolean;
 { The network lets a channel's operators silence one person (+q). }
 function KnowsQuiet(NetworkId: integer): boolean;
+{ Asks for the list of who is banned (b) or quieted (q) in a channel, to be
+  read with MaskList. False when the network is not connected. }
+function AskMasks(NetworkId: integer; const Chan, Mode: string): boolean;
+{ What came of it so far: state (waiting, done or none), problem, operator,
+  quiets and items, each with mask, by and at. }
+function MaskList(NetworkId: integer; const Chan, Mode: string): TJSONObject;
 { The member closed the channel's window: what comes from it is dropped. }
 procedure ForgetChannel(NetworkId: integer; const Name: string);
 
@@ -78,6 +84,7 @@ const
   MostAsked = 1500;        // people in a channel whose being away is asked for
   MostQueries = 100;       // conversations others can open with one member
   MostOpening = 8;         // connections being opened at a time
+  MostMasks = 1000;        // bans kept of one list
   MostAtOnce = 5000;       // lines of one network kept in one go
   MostKept = 50000;        // lines waiting for the database, of everyone
   MostLines = 100;         // lines of one network handled in one round
@@ -145,6 +152,10 @@ type
     WhoAt: QWord;
     HostAsks: array of THostAsk;
     HasQuiet: boolean;
+    MaskChan, MaskMode, MaskProblem: string;  // the list of bans asked for last, its channel folded
+    MaskAt: QWord;
+    MaskDone: boolean;
+    Masks: TJSONArray;
     constructor Create(AId: integer);
     destructor Destroy; override;
     procedure NowAway(const Who: string; IsAway: boolean);
@@ -165,6 +176,8 @@ type
     procedure Leaving(const Who, Kind, AChannel, Text: string);
     procedure Renamed(const Who, NewNick: string);
     function GotHosts(const List: string): boolean;
+    function GotMask(const Verb: string; const P: TStringArray): boolean;
+    procedure MaskRefused(const Chan, Text: string);
     procedure TellUnsent;
     procedure Welcome;
     procedure JoinWanted;
@@ -544,6 +557,7 @@ begin
   Ignored := TStringList.Create;
   Outgoing := TStringList.Create;
   Listed := TStringList.Create;
+  Masks := TJSONArray.Create;
   AwayNicks := TStringList.Create;
   AwayNicks.CaseSensitive := True;
   AwayNicks.Sorted := True;
@@ -559,6 +573,7 @@ begin
   Ignored.Free;
   Outgoing.Free;
   Listed.Free;
+  Masks.Free;
   AwayNicks.Free;
   inherited Destroy;
 end;
@@ -821,6 +836,51 @@ begin
 end;
 
 { The wanted nick is someone else's just now }
+{ A line of the list a page asked for, or its end; any other is for the window }
+function TLink.GotMask(const Verb: string; const P: TStringArray): boolean;
+var
+  First, Seconds: integer;
+  By: string;
+begin
+  Result := False;
+  if MaskDone or (MaskChan = '') or (Length(P) < 2) or (FoldName(P[1]) <> MaskChan) then
+    Exit;
+  // the list of quiets names its mode before the mask
+  First := 2;
+  if (Verb = '728') or (Verb = '729') then
+    First := 3;
+  if (First = 3) <> (MaskMode = 'q') then
+    Exit;
+  Result := True;
+  if (Verb = '368') or (Verb = '729') then
+  begin
+    MaskDone := True;
+    Exit;
+  end;
+  if (Length(P) <= First) or (Masks.Count >= MostMasks) then
+    Exit;
+  By := '';
+  Seconds := 0;
+  if Length(P) > First + 1 then
+    By := CutText(CleanIrc(Copy(P[First + 1], 1, Pos('!', P[First + 1] + '!') - 1)), 60);
+  if Length(P) > First + 2 then
+    Seconds := StrToIntDef(P[First + 2], 0);
+  By := Trim(By);
+  Masks.Add(TJSONObject.Create(['mask', CutText(CleanIrc(P[First]), 300), 'by', By, 'at', '']));
+  if Seconds > 0 then
+    Masks.Objects[Masks.Count - 1].Strings['at'] := UnixToIso(Seconds);
+end;
+
+procedure TLink.MaskRefused(const Chan, Text: string);
+begin
+  if not MaskDone and (MaskChan <> '') and (FoldName(Chan) = MaskChan) then
+  begin
+    MaskProblem := Text;
+    // a list may still come: taking a ban off was refused, reading them was not
+    MaskAt := GetTickCount64;
+  end;
+end;
+
 procedure TLink.NickTaken;
 begin
   if Registered then
@@ -1412,6 +1472,7 @@ begin
     '470': Refused(Param(1), 'This channel redirects you to ' + CleanIrc(Param(2)) + '.', Verb);
     '404', '482', '442', '441':
     begin
+      MaskRefused(Param(1), Text);
       C := Channel(Param(1));
       if C <> nil then
         Keep(C.BufferId, 'error', '', Text)
@@ -1426,6 +1487,9 @@ begin
       else
         Answer(CleanIrc(Param(1)) + ' is not there.', 'error');
     end;
+    '367', '368', '728', '729':
+      if not GotMask(Verb, P) then
+        Answer(NumericWords(Verb, P));
     '302':
       if not GotHosts(Last) then
         Answer(NumericWords(Verb, P));
@@ -2405,6 +2469,86 @@ begin
   finally
     LeaveCriticalSection(Lock);
   end;
+end;
+
+function AskMasks(NetworkId: integer; const Chan, Mode: string): boolean;
+var
+  L: TLink;
+begin
+  Result := False;
+  EnterCriticalSection(Lock);
+  try
+    L := Find(NetworkId);
+    if (L = nil) or not L.Registered then
+      Exit;
+    L.MaskChan := FoldName(Chan);
+    L.MaskMode := Mode;
+    L.MaskProblem := '';
+    L.MaskDone := False;
+    L.MaskAt := GetTickCount64;
+    L.Masks.Clear;
+    L.Queue('MODE ' + Chan + ' +' + Mode);
+    Result := True;
+  finally
+    LeaveCriticalSection(Lock);
+  end;
+end;
+
+function MaskList(NetworkId: integer; const Chan, Mode: string): TJSONObject;
+const
+  AnswersWithin = 15000;
+  AfterRefusal = 3000;
+var
+  L: TLink;
+  C: TChannel;
+  I: integer;
+  Problem, State: string;
+  Waited: QWord;
+  Runs: boolean;
+begin
+  Problem := '';
+  State := 'none';
+  Runs := False;
+  Result := TJSONObject.Create;
+  EnterCriticalSection(Lock);
+  try
+    L := Find(NetworkId);
+    if (L <> nil) and L.Registered then
+    begin
+      C := L.Channel(Chan);
+      if C <> nil then
+      begin
+        I := C.People.IndexOf(FoldName(L.Me));
+        Runs := (I >= 0) and (TPerson(C.People.Objects[I]).Rank = 2);
+      end;
+      if (L.MaskChan = FoldName(Chan)) and (L.MaskMode = Mode) then
+      begin
+        // its turn to be sent has not come yet
+        if L.Outgoing.IndexOf('MODE ' + Chan + ' +' + Mode) >= 0 then
+          L.MaskAt := GetTickCount64;
+        Waited := GetTickCount64 - L.MaskAt;
+        if not L.MaskDone and ((Waited > AnswersWithin) or ((L.MaskProblem <> '') and (Waited > AfterRefusal))) then
+        begin
+          L.MaskDone := True;
+          if L.MaskProblem = '' then
+            L.MaskProblem := 'The network did not answer.';
+        end;
+        State := 'waiting';
+        if L.MaskDone then
+          State := 'done';
+        Problem := L.MaskProblem;
+        Result.Add('items', L.Masks.Clone);
+      end;
+    end;
+    Result.Add('quiets', (L <> nil) and L.HasQuiet);
+  finally
+    LeaveCriticalSection(Lock);
+  end;
+  if Result.Find('items') = nil then
+    Result.Add('items', TJSONArray.Create);
+  Result.Add('state', State);
+  Result.Add('problem', Problem);
+  Result.Add('operator', Runs);
 end;
 
 procedure IgnoresChanged(NetworkId: integer);

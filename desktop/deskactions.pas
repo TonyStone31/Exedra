@@ -104,9 +104,13 @@ begin
   if (Info.Get('kind', '') <> 'shelf') and Info.Get('following', True) then
   begin
     Include(Result, raLeave);
-    if NotifyMode(Info) <> 'none' then Include(Result, raSilence);
-    if NotifyMode(Info) <> 'mentions' then Include(Result, raMentions);
-    if NotifyMode(Info) <> 'all' then Include(Result, raNotifyAll);
+    // one read in My IRC too is counted and muted there
+    if not Info.Get('in_my_irc', False) then
+    begin
+      if NotifyMode(Info) <> 'none' then Include(Result, raSilence);
+      if NotifyMode(Info) <> 'mentions' then Include(Result, raMentions);
+      if NotifyMode(Info) <> 'all' then Include(Result, raNotifyAll);
+    end;
   end;
   if Info.Get('private', False) and Info.Get('owner', False) then
     Include(Result, raDeleteChannel);

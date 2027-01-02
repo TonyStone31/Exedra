@@ -47,6 +47,7 @@ type
   TSideRoom = class external name 'Object'(TJSObject)
     slug: string;
     unread: JSValue;
+    in_my_irc: JSValue;   // read in My IRC too: counted there alone
   end;
   // What is kept of a drawn message: {data, node}.
   TEntry = class external name 'Object'(TJSObject)
@@ -215,7 +216,7 @@ begin
         begin Result := TSideRoom(X).slug = Note.room; end);
       if R then
       begin
-        if not TSideRoom(R).unread then
+        if not TSideRoom(R).unread and not Truthy(TSideRoom(R).in_my_irc) then
         begin
           TSideRoom(R).unread := 1;
           RenderSidebar;

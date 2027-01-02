@@ -101,6 +101,7 @@ begin
     Items.push(Item(T('Join a channel'), procedure begin JoinForm(N); end, 'plus'));
     Items.push(Item(T('Change this network'), procedure begin NetworkForm(N); end, 'edit'));
   end;
+  if (B.kind = 'channel') and B.joined then Items.push(Item(T('Banned people'), procedure begin ShowBans(B); end, 'lock'));
   if B.muted then Items.push(Item(T('Stop muting'), procedure begin Change('mute', new(['buffer', B.id, 'on', '0']), ''); end, 'bell'))
   else Items.push(Item(T('Mute'), procedure begin Change('mute', new(['buffer', B.id, 'on', '1']), ''); end, 'bell'));
   if B.kind <> 'server' then

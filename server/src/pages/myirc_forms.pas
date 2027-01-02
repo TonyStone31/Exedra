@@ -15,6 +15,8 @@ uses JS, Web, chat_shared, myirc_shared;
 // N is nil for a new network.
 procedure NetworkForm(N: TNetwork);
 procedure JoinForm(N: TNetwork);
+// Who is banned or quieted in a channel, and for its operators a way to lift it.
+procedure ShowBans(B: TBuffer);
 procedure ShowCommands;
 // What a page with no network yet shows.
 function NoNetworks: TEl;
@@ -314,6 +316,128 @@ begin
     Field(T('Key'), Key, T('Only for a channel that asks for one.'))], procedure begin Submit; end);
   Name.focus;
   TJSHTMLInputElement(TJSObject(Name)).setSelectionRange(1, 1);
+end;
+
+// ---------------------------------------------------------------- bans
+
+type
+  TMask = class external name 'Object'(TJSObject)
+    mask: string;
+    by: string;
+    at: string;
+  end;
+  TMasks = class external name 'Object'(TJSObject)
+    state: string;
+    problem: string;
+    runs: boolean; external name 'operator';
+    quiets: boolean;
+    items: array of TMask;
+  end;
+
+procedure ShowBans(B: TBuffer);
+var
+  D: TOpened;
+  Which, Note, List: TEl;
+  Round: NativeInt;
+
+  function Kind: string;
+  begin
+    Result := Which.value;
+  end;
+
+  procedure Load(const Remove: string); async; forward;
+
+  procedure Put(Got: TMasks);
+  var
+    M: TMask;
+    Row, Words: TEl;
+    Said: string;
+
+    procedure AddButton(const Mask: string);
+    begin
+      Row.appendChild(Button('', T('Remove'), procedure begin Load(Mask); end));
+      Row.lastElementChild.setAttribute('aria-label', T('Remove %s', Mask));
+    end;
+
+  begin
+    TEl(Which.parentElement).hidden := not Got.quiets;
+    List.textContent := '';
+    for M in Got.items do
+    begin
+      Row := El('li');
+      Words := El('div');
+      Words.appendChild(El('b', '', M.mask));
+      Said := '';
+      if M.by <> '' then Said := T('by %s', M.by);
+      if M.at <> '' then Said := string(TJSString(Said + ' ' + TJSDate.new(M.at).toLocaleDateString).trim);
+      if Said <> '' then Words.appendChild(El('small', '', Said));
+      Row.appendChild(Words);
+      if Got.runs then AddButton(M.mask);
+      List.appendChild(Row);
+    end;
+    if (Length(Got.items) = 0) and (Got.problem = '') then Note.textContent := T('Nobody is on this list.')
+    else if not Got.runs then Note.textContent := T('Only the channel''s operators can remove a line.')
+    else Note.textContent := T('Each line is an address. * stands for anything.');
+    Say(D, Got.problem);
+  end;
+
+  procedure Load(const Remove: string); async;
+  var
+    Mine: NativeInt;
+    Got: TMasks;
+    Asked: TJSObject;
+    Node: TJSNode;
+    I: NativeInt;
+  begin
+    Inc(Round);
+    Mine := Round;
+    Say(D, '');
+    Note.textContent := T('Asking the network…');
+    if Remove = '' then List.textContent := '';
+    for I := 0 to List.querySelectorAll('button').length - 1 do
+    begin
+      Node := List.querySelectorAll('button').item(I);
+      TEl(Node).disabled := True;
+    end;
+    try
+      Asked := new(['buffer', B.id, 'list', Kind]);
+      if Remove <> '' then Asked['remove'] := Remove;
+      await(JSValue, Ask('/api/myirc/masks', Asked));
+      repeat
+        await(JSValue, TJSPromise.new(procedure(Done, Fail: TJSPromiseResolver) begin window.setTimeout(TJSTimerCallBack(Done), 400); end));
+        if (Mine <> Round) or not D.Box.isConnected then Exit;
+        Got := TMasks(await(JSValue, Get('/api/myirc/masks?buffer=' + Txt(B.id) + '&list=' + Kind)));
+      until Got.state <> 'waiting';
+      if (Mine <> Round) or not D.Box.isConnected then Exit;
+      if Got.state = 'none' then Got.problem := T('This network is not connected.');
+      Put(Got);
+    except
+      if (Mine = Round) and D.Box.isConnected then
+      begin
+        Note.textContent := '';
+        List.textContent := '';
+        Say(D, Why(JSExceptValue));
+      end;
+    end;
+  end;
+
+  function Choice(const Value, Words: string): TEl;
+  begin
+    Result := El('option', '', Words);
+    Result.value := Value;
+  end;
+
+begin
+  Round := 0;
+  Which := El('select');
+  Which.append(Choice('bans', T('Banned: cannot join')), Choice('quiets', T('Quiet: can read but not talk')));
+  Note := El('small');
+  Note.setAttribute('role', 'status');
+  List := El('ul', 'ircbans');
+  D := OpenDialog(T('Banned people in %s', B.name), '', [Field(T('List'), Which), Note, List], nil);
+  TEl(Which.parentElement).hidden := True;
+  Hear(Which, 'change', procedure(E: TJSEvent) begin Load(''); end);
+  Load('');
 end;
 
 // ---------------------------------------------------------------- help

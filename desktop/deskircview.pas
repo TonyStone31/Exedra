@@ -61,7 +61,7 @@ type
   private
   type
     THint = (hkNone, hkConnect, hkJoin, hkKeep, hkHow);
-    TWindowDo = (wdConnect, wdDisconnect, wdKeep, wdForget, wdJoin, wdChange, wdTopic, wdMute, wdUnmute, wdReactOn, wdReactOff, wdClear, wdLeave, wdDelete);
+    TWindowDo = (wdConnect, wdDisconnect, wdKeep, wdForget, wdJoin, wdChange, wdTopic, wdBans, wdMute, wdUnmute, wdReactOn, wdReactOff, wdClear, wdLeave, wdDelete);
     TPersonDo = (pdWrite, pdMessage, pdWhois, pdOp, pdDeop, pdVoice, pdDevoice, pdKick, pdBan, pdIgnore, pdMyVoice, pdMyOp, pdMyDeop);
   private
     FAllowed: boolean;
@@ -187,7 +187,7 @@ type
 implementation
 
 uses
-  Graphics, Math, LCLType, LCLIntf, LazUTF8, Dialogs, Clipbrd, InkMarkdown, DeskContent, DeskView, DeskLive, DeskIrcNet, DeskIrcJoin;
+  Graphics, Math, LCLType, LCLIntf, LazUTF8, Dialogs, Clipbrd, InkMarkdown, DeskContent, DeskView, DeskLive, DeskIrcNet, DeskIrcJoin, DeskIrcBans;
 
   {$R *.lfm}
 
@@ -1338,7 +1338,10 @@ begin
       Add('Stay logged in without a password...', wdKeep);
   end;
   if (Kind = 'channel') and B.Get('joined', True) then
+  begin
     Add('Topic...', wdTopic);
+    Add('Banned people...', wdBans);
+  end;
   if B.Get('muted', False) then
     Add('Stop muting', wdUnmute)
   else
@@ -1413,6 +1416,7 @@ begin
           SayTo(Id, '/quote TOPIC ' + Called + ' :')
         else
           SayTo(Id, '/topic ' + Trim(Topic));
+    wdBans: ShowBans(Id, Called);
     wdMute: Post('mute', ['buffer', Window_, 'on', '1']);
     wdUnmute: Post('mute', ['buffer', Window_, 'on', '0']);
     wdReactOn: Post('reactions', ['buffer', Window_, 'on', '1']);

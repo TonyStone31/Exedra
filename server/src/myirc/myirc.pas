@@ -13,7 +13,7 @@ implementation
 
 uses
   Classes, SysUtils, Variants, Math, fpjson, httpdefs, httproute,
-  SiteDb, SiteSql, SiteUsers, SiteRoles, SiteAdmin, SiteParts, SiteBackup, SiteGuard, SiteFetch, SiteNotices, SiteWords, WebPages, MyIrcWords, MyIrcLinks, MyIrcCerts;
+  ChatMessages, SiteDb, SiteSql, SiteUsers, SiteRoles, SiteAdmin, SiteParts, SiteBackup, SiteGuard, SiteFetch, SiteNotices, SiteWords, WebPages, MyIrcWords, MyIrcLinks, MyIrcCerts;
 
 type
   { What the member asked cannot be done; Code is the answer's }
@@ -408,6 +408,75 @@ var
 begin
   B := NeedBuffer(Me, StrToIntDef(ARequest.QueryFields.Values['buffer'], 0));
   SendJSON(AResponse, TJSONObject.Create(['people', PeopleIn(B.NetworkId, B.Name)]));
+end;
+
+{ Which list of a channel a request is about: bans, or quiets }
+function MaskAsked(const Me: TMember; const Values: TStrings; out Mode: string): TBuffer;
+begin
+  Result := NeedBuffer(Me, StrToIntDef(Values.Values['buffer'], 0));
+  if Result.Kind <> 'channel' then
+    Refuse(400, 'Only a channel has a list of bans.');
+  Mode := 'b';
+  if Values.Values['list'] = 'quiets' then
+    Mode := 'q';
+end;
+
+{ GET masks?buffer=&list=  the list asked for with POST, as far as it came }
+procedure ShowMasks(const Me: TMember; ARequest: TRequest; AResponse: TResponse);
+var
+  B: TBuffer;
+  Mode: string;
+begin
+  B := MaskAsked(Me, ARequest.QueryFields, Mode);
+  SendJSON(AResponse, MaskList(B.NetworkId, B.Name, Mode));
+end;
+
+{ POST masks  buffer, list, and in remove the masks to take off it first,
+  one on each line }
+procedure ReadMasks(const Me: TMember; ARequest: TRequest; AResponse: TResponse);
+const
+  MostAtOnce = 60;
+  InOneLine = 3;   // what every network takes
+var
+  B: TBuffer;
+  Mode, Mask, Signs, Line: string;
+  Gone: TStringArray;
+  Count: integer;
+begin
+  B := MaskAsked(Me, ARequest.ContentFields, Mode);
+  if (Mode = 'q') and not KnowsQuiet(B.NetworkId) then
+    Refuse(400, 'This network has no way to quiet one person.');
+  Gone := StringReplace(ARequest.ContentFields.Values['remove'], #13, '', [rfReplaceAll]).Split([#10], TStringSplitOptions.ExcludeEmpty);
+  if Length(Gone) > MostAtOnce then
+    Refuse(400, 'Remove 60 at most at a time.');
+  for Mask in Gone do
+    if (Length(Mask) > 300) or (Mask[1] = ':') or (OneLine(Mask) <> Mask) or (Pos(' ', Mask) > 0) then
+      Refuse(400, 'That is not an address on the list.');
+  if LinesWaiting(B.NetworkId) > MostAhead then
+    Refuse(429, 'Many of your lines are still waiting to be sent: an IRC network accepts one line every two seconds. Try again in a few minutes.');
+  AnswerIn(B.NetworkId, B.Id);
+  Signs := '';
+  Line := '';
+  Count := 0;
+  for Mask in Gone do
+  begin
+    // a line of IRC ends at 512 bytes
+    if (Count = InOneLine) or ((Count > 0) and (Length(Line) + Length(Mask) > 350)) then
+    begin
+      SendLines(B.NetworkId, ['MODE ' + B.Name + ' -' + Signs + Line]);
+      Signs := '';
+      Line := '';
+      Count := 0;
+    end;
+    Signs := Signs + Mode;
+    Line := Line + ' ' + Mask;
+    Inc(Count);
+  end;
+  if Count > 0 then
+    SendLines(B.NetworkId, ['MODE ' + B.Name + ' -' + Signs + Line]);
+  if not AskMasks(B.NetworkId, B.Name, Mode) then
+    Refuse(409, 'This network is not connected.');
+  SendJSON(AResponse, Ok);
 end;
 
 procedure MarkRead(const Me: TMember; ARequest: TRequest; AResponse: TResponse);
@@ -946,11 +1015,11 @@ end;
 { Every request comes through here: who may, then the work, then why not }
 procedure Serve(ARequest: TRequest; AResponse: TResponse);
 const
-  Gets: array[0..3] of record Name: string; Run: THandler; end = ((Name: ''; Run: @Answer), (Name: 'lines'; Run: @Lines), (Name: 'people'; Run: @People),
-    (Name: 'search'; Run: @Search));
-  Posts: array[0..11] of record Name: string; Run: THandler; end = ((Name: 'network'; Run: @SaveNetwork), (Name: 'network/active'; Run: @SetActive),
+  Gets: array[0..4] of record Name: string; Run: THandler; end = ((Name: ''; Run: @Answer), (Name: 'lines'; Run: @Lines), (Name: 'people'; Run: @People),
+    (Name: 'search'; Run: @Search), (Name: 'masks'; Run: @ShowMasks));
+  Posts: array[0..12] of record Name: string; Run: THandler; end = ((Name: 'network'; Run: @SaveNetwork), (Name: 'network/active'; Run: @SetActive),
     (Name: 'network/delete'; Run: @DeleteNetwork), (Name: 'login/keep'; Run: @KeepLogin), (Name: 'login/forget'; Run: @ForgetLogin), (Name: 'say'; Run: @SayThere), (Name: 'read'; Run: @MarkRead), (Name: 'close'; Run: @CloseThere),
-    (Name: 'mute'; Run: @Mute), (Name: 'reactions'; Run: @AllowReactions), (Name: 'react'; Run: @React), (Name: 'clear'; Run: @ClearBuffer));
+    (Name: 'mute'; Run: @Mute), (Name: 'reactions'; Run: @AllowReactions), (Name: 'react'; Run: @React), (Name: 'clear'; Run: @ClearBuffer), (Name: 'masks'; Run: @ReadMasks));
 var
   Me: TMember;
   What: string;
@@ -1043,6 +1112,63 @@ begin
   if not Me.Banned and not Me.Verified then
     Words := Say('Confirm your email first: the link is in the mail we sent you.');
   SendPage(AResponse, PartPage(ARequest, Me, Say('My IRC'), '<p>' + E(Words) + '</p>'));
+end;
+
+{ The relayed rooms of channels the member is in with their own account }
+function InBoth(const Me: TMember): string;
+var
+  Own: TStringList;
+
+  // irc.libera.chat and irc.eu.libera.chat are one network
+  function Place(const Host, Channel: string): string;
+  var
+    W: TStringArray;
+    Site: string;
+  begin
+    Site := LowerCase(Host);
+    W := Site.Split(['.']);
+    if (Length(W) > 2) and not (W[High(W)][1] in ['0'..'9']) then
+      Site := W[High(W) - 1] + '.' + W[High(W)];
+    Result := Site + ' ' + Channel;
+  end;
+
+begin
+  Result := '';
+  {$ifndef CGI}
+  if not PartIsOn or not MayUse(Me) then
+    Exit;
+  Own := TStringList.Create;
+  try
+    with Query('SELECT n.host, b.fold FROM irc_networks n JOIN irc_buffers b ON b.network_id = n.id' +
+      ' WHERE n.user_id = :u AND n.active = 1 AND b.kind = ''channel'' AND b.wanted = 1', [Me.Id]) do
+    try
+      while not EOF do
+      begin
+        Own.Add(Place(Fields[0].AsString, Fields[1].AsString));
+        Next;
+      end;
+    finally
+      Free;
+    end;
+    if Own.Count = 0 then
+      Exit;
+    with Query('SELECT r.host, c.remote, c.room_id FROM chat_bridge_channels c JOIN chat_bridges r ON r.id = c.bridge_id', []) do
+    try
+      while not EOF do
+      begin
+        if Own.IndexOf(Place(Fields[0].AsString, FoldName(Fields[1].AsString))) >= 0 then
+          Result := Result + ',' + Fields[2].AsString;
+        Next;
+      end;
+    finally
+      Free;
+    end;
+    if Result <> '' then
+      Result := Result + ',';
+  finally
+    Own.Free;
+  end;
+  {$endif}
 end;
 
 { The chat's page loads the script and the style for those who may use it only }
@@ -1160,6 +1286,7 @@ initialization
   RegisterSetting('irc_connect_gap', 'Seconds between two connections to the same server', '5', 'number', 'My IRC');
   RegisterMemberPref('irc_away', 'My IRC: show me as away while I am away here or have no page of this site open', True, @PartIsOn);
   RegisterMeHook(@AddToMe);
+  ReadElsewhere := @InBoth;
   RegisterTable('CREATE TABLE IF NOT EXISTS irc_networks (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, name VARCHAR(40) NOT NULL,' +
     ' host VARCHAR(190) NOT NULL, port INT NOT NULL, nick VARCHAR(30) NOT NULL, alt VARCHAR(30) NOT NULL DEFAULT '''',' +
     ' realname VARCHAR(100) NOT NULL DEFAULT '''', active TINYINT NOT NULL DEFAULT 1, seen BIGINT NOT NULL DEFAULT 0, INDEX (user_id)) CHARACTER SET utf8mb4');
@@ -1178,6 +1305,7 @@ initialization
   RegisterRequestLimit('irc', 'My IRC: lines and commands sent', 120, 60, 1);
   LimitRoute('irc', '/api/myirc/say', 'POST');
   LimitRoute('irc', '/api/myirc/react', 'POST');
+  LimitRoute('irc', '/api/myirc/masks', 'POST');
   RegisterRequestLimit('ircnet', 'My IRC: networks added or changed', 30, 20, 10);
   LimitRoute('ircnet', '/api/myirc/login/keep', 'POST');
   LimitRoute('ircnet', '/api/myirc/network', 'POST');
@@ -1194,6 +1322,8 @@ initialization
   HTTPRouter.RegisterRoute('/api/myirc/lines', rmGet, @Serve);
   HTTPRouter.RegisterRoute('/api/myirc/people', rmGet, @Serve);
   HTTPRouter.RegisterRoute('/api/myirc/search', rmGet, @Serve);
+  HTTPRouter.RegisterRoute('/api/myirc/masks', rmGet, @Serve);
+  HTTPRouter.RegisterRoute('/api/myirc/masks', rmPost, @Serve);
   HTTPRouter.RegisterRoute('/api/myirc/network', rmPost, @Serve);
   HTTPRouter.RegisterRoute('/api/myirc/network/active', rmPost, @Serve);
   HTTPRouter.RegisterRoute('/api/myirc/network/delete', rmPost, @Serve);

@@ -296,6 +296,14 @@
         <ResourceBaseClass Value="Form"/>
         <UnitName Value="DeskIrcJoin"/>
       </Unit>
+      <Unit>
+        <Filename Value="deskircbans.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="IrcBansForm"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+        <UnitName Value="DeskIrcBans"/>
+      </Unit>
     </Units>
   </ProjectOptions>
   <CompilerOptions>
