@@ -15,10 +15,13 @@ type
   { Deleted and Edited identify private messages. Gone clears a conversation. }
   TRingEvent = procedure(const Kind, Room, Name: string; Deleted, Edited: integer; Gone: boolean) of object;
   TLiveGoneEvent = procedure of object;
+  { One of My IRC; the note is freed after the call. }
+  TIrcRingEvent = procedure(Note: TJSONObject) of object;
 
 var
   { Called on the main thread. }
   OnRing: TRingEvent;
+  OnIrcRing: TIrcRingEvent;
   OnLiveGone: TLiveGoneEvent;
   { The server said hello: the connection is up, and a sync tells it which
     room this program watches. }
@@ -230,8 +233,22 @@ begin
 end;
 
 procedure TLiveConnection.Handshake(Sender: TObject; aHeaders: TStrings);
+var
+  Uri: TURI;
+  Site: string;
+  I: integer;
 begin
   aHeaders.Add('Authorization: Bearer ' + Target.Auth);
+  // FPC names the bare host as the origin.  The server takes that for a page
+  // of another site and then leaves out all that is private.
+  Uri := ParseURI(Target.Address);
+  Site := Uri.Protocol + '://' + Uri.Host;
+  if Uri.Port <> 0 then
+    Site := Site + ':' + IntToStr(Uri.Port);
+  for I := aHeaders.Count - 1 downto 0 do
+    if string(aHeaders[I]).StartsWith('Origin:', True) then
+      aHeaders.Delete(I);
+  aHeaders.Add('Origin: ' + Site);
 end;
 
 procedure TLiveConnection.Connect;
@@ -471,6 +488,11 @@ begin
           SendLiveState;
           if Assigned(OnLiveReady) then
             OnLiveReady;
+        end
+        else if Get('t', '') = 'irc' then
+        begin
+          if Assigned(OnIrcRing) then
+            OnIrcRing(TJSONObject(Ring));
         end
         else if Assigned(OnRing) then
           OnRing(Get('t', ''), Get('room', ''), Get('name', Get('from', '')), Get('deleted', 0), Get('edited', 0), Get('gone', False));

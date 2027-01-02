@@ -94,7 +94,7 @@ var
     TJSObject(Topic)['placeholder'] := T('What it is for');
     Policy := C.el('select');
     Choices := Items(Items('all', T('everyone posts')), Items('readonly', T('read only: some post, all reply')),
-      Items('closed', T('closed: only some post or reply')));
+      Items('closed', T('closed: only some members can post or reply')));
     for N := 0 to Choices.length - 1 do
     begin
       O := C.el('option', '', TJSArray(Choices[N])[1]);
@@ -109,7 +109,7 @@ var
     TJSObject(AsSent)['checked'] := Truthy(Channel['as_sent']);
     AsSentLabel := C.el('label', 'aslabel', '');
     TKit(AsSentLabel).add(AsSent, ' ' + T('as sent'));
-    AsSentLabel.title := T('Messages stay as they were sent: nobody changes or deletes one, a moderator neither.');
+    AsSentLabel.title := T('Messages stay as they were sent: nobody can change or delete them, not even a moderator.');
     ArchivedLabel := C.el('label', 'aslabel', '');
     Archived := C.el('input');
     TJSObject(Archived)['type'] := 'checkbox';
@@ -293,7 +293,7 @@ var
         new(['text', People(Channel)]),
         new(['text', Count(Channel['messages']), 'dim', True]),
         new(['text', When(Channel['last']), 'dim', True]),
-        new(['node', RemoveButton(T('Delete #%s for good?'#10#10'Its messages, threads and files go for everyone in it. This cannot be undone.', Channel['slug']),
+        new(['node', RemoveButton(T('Delete #%s permanently?'#10#10'Its messages, threads and files are deleted for everyone in it. This cannot be undone.', Channel['slug']),
           new(['kind', 'channel', 'slug', Channel['slug']]), @Show)]))));
     end;
     Talks := TJSArray.new;
@@ -308,7 +308,7 @@ var
         new(['text', Locked, 'dim', True]),
         new(['text', Count(Channel['messages']), 'dim', True]),
         new(['text', When(Channel['last']), 'dim', True]),
-        new(['node', RemoveButton(T('Delete the conversation between %s and %s for good?'#10#10'Every message and file goes from both sides. This cannot be undone.', Channel['a'], Channel['b']),
+        new(['node', RemoveButton(T('Delete the conversation between %s and %s permanently?'#10#10'Every message and file is deleted for both of them. This cannot be undone.', Channel['a'], Channel['b']),
           new(['kind', 'conversation', 'a', Channel['a'], 'b', Channel['b']]), @Show)]))));
     end;
     if Q <> '' then Empty := T('None match.') else Empty := T('There are none.');
@@ -329,7 +329,7 @@ begin
   TJSObject(Find)['type'] := 'search';
   TJSObject(Find)['placeholder'] := T('Find a member or channel');
   Find.addEventListener('input', TJSRawEventHandler(@Fill));
-  TKit(Box).add(C.el('p', 'hint', T('Who talks in private and how much. What they say does not come here.')), Find, Body);
+  TKit(Box).add(C.el('p', 'hint', T('Who talks in private and how much. What they say is not shown here.')), Find, Body);
   First := Show;
   TJSPromise(First).catch(TJSPromiseResolver(C['failed']));
 end;

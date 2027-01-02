@@ -69,11 +69,11 @@ begin
   if Stop then
   begin
     if Id = Me.Id then
-      Refuse(400, 'You cannot stop yourself posting.');
+      Refuse(400, 'You cannot stop yourself from posting.');
     // the forum's own staff and the site's are not stopped by a moderator
     Roles := VarToStr(Value('SELECT roles FROM users WHERE id = :u', [Id]));
     if Shielded(Roles) or HasRole(Roles, 'forum-moderator') or HasRole(Roles, 'forum-admin') then
-      Refuse(403, 'A moderator''s posting is not stopped here.');
+      Refuse(403, 'You cannot stop a moderator from posting here.');
     if Reason = '' then
       Refuse(400, 'Say why, in a few words.');
   end;

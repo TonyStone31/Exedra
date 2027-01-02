@@ -102,6 +102,53 @@ object ThreadFrame: TThreadFrame
       '}'
     )
   end
+  object NotePanel: TPanel
+    Left = 12
+    Height = 100
+    Top = 460
+    Width = 336
+    Align = alBottom
+    BorderSpacing.Left = 12
+    BorderSpacing.Right = 12
+    BorderSpacing.Bottom = 8
+    BevelOuter = bvNone
+    ClientHeight = 100
+    ClientWidth = 336
+    TabOrder = 3
+    Visible = False
+    object NoteCloseButton: TButton
+      AnchorSideTop.Control = NotePanel
+      AnchorSideRight.Control = NotePanel
+      AnchorSideRight.Side = asrBottom
+      Left = 256
+      Height = 32
+      Top = 0
+      Width = 80
+      Anchors = [akTop, akRight]
+      Caption = 'Close'
+      Hint = 'Close this answer; the next message closes it too'
+      ShowHint = True
+      TabOrder = 1
+      OnClick = NoteCloseButtonClick
+    end
+    object NoteText: TMemo
+      AnchorSideLeft.Control = NotePanel
+      AnchorSideTop.Control = NotePanel
+      AnchorSideRight.Control = NoteCloseButton
+      AnchorSideBottom.Control = NotePanel
+      AnchorSideBottom.Side = asrBottom
+      Left = 0
+      Height = 100
+      Top = 0
+      Width = 248
+      Anchors = [akTop, akLeft, akRight, akBottom]
+      BorderSpacing.Right = 8
+      Color = clWindow
+      ReadOnly = True
+      ScrollBars = ssAutoVertical
+      TabOrder = 0
+    end
+  end
   object ReplyPanel: TPanel
     Left = 12
     Height = 100
@@ -131,7 +178,7 @@ object ThreadFrame: TThreadFrame
       Width = 336
       Align = alTop
       AutoSize = False
-      Caption = 'Editing your message. Esc stops.'
+      Caption = 'Editing your message. Press Esc to cancel.'
       Visible = False
     end
     object ReplyBox: TMemo
@@ -194,7 +241,7 @@ object ThreadFrame: TThreadFrame
         AutoSize = True
         BorderSpacing.Left = 4
         Caption = 'Code'
-        Hint = 'Add a code block around the selection or at the caret'
+        Hint = 'Add a code block around the selection or at the cursor'
         ShowHint = True
         TabOrder = 1
         OnClick = CodeButtonClick

@@ -194,6 +194,7 @@ begin
     Live.id := Note.id;
     Live.wait := 1000;
     Live.failures := 0;
+    Live.worked := True;
     SyncNow(True);
     LoadNotices(False);
     TJSPromise(LeaveIfGone).catch(function(Why: JSValue): JSValue begin end);
@@ -278,7 +279,7 @@ var
   Ws: TSocket;
   Scheme: string;
 begin
-  if not Has(window, 'WebSocket') or (Live.failures > 4) then Exit;
+  if not Has(window, 'WebSocket') or (not Live.worked and (Live.failures > 4)) then Exit;
   try
     if window.location.protocol = 'https:' then Scheme := 'wss://' else Scheme := 'ws://';
     Ws := TSocket.new(Scheme + window.location.host + SiteBase.url('/api/live'));

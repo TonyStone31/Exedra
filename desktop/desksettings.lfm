@@ -1,299 +1,528 @@
 object SettingsForm: TSettingsForm
   Left = 10
-  Height = 620
+  Height = 600
   Top = 10
-  Width = 440
-  BorderStyle = bsSizeable
+  Width = 640
   Caption = 'Settings'
-  ClientHeight = 620
-  ClientWidth = 440
-  Position = poOwnerFormCenter
+  ClientHeight = 600
+  ClientWidth = 640
+  Constraints.MinHeight = 320
+  Constraints.MinWidth = 400
   OnShow = FormShow
-  object Body: TScrollBox
-    Left = 0
-    Top = 0
-    Width = 440
-    Height = 520
+  Position = poMainFormCenter
+  object Pages: TPageControl
+    Left = 8
+    Height = 500
+    Top = 8
+    Width = 624
+    ActivePage = ChatPage
     Align = alClient
-    BorderStyle = bsNone
+    BorderSpacing.Left = 8
+    BorderSpacing.Top = 8
+    BorderSpacing.Right = 8
+    TabIndex = 0
     TabOrder = 0
-    object Content: TPanel
-      Left = 0
-      Top = 0
-      Width = 440
-      Height = 520
-      Align = alTop
-      BevelOuter = bvNone
-      Constraints.MinWidth = 440
-      AutoSize = True
-      TabOrder = 0
-      object MailCheck: TCheckBox
-        Left = 16
-        Height = 23
-        Top = 16
-        Width = 408
-        Align = alTop
-        BorderSpacing.Left = 16
-        BorderSpacing.Top = 16
-        BorderSpacing.Right = 16
-        Caption = 'Email me about private messages and mentions I miss'
+    object ChatPage: TTabSheet
+      Caption = 'Chat'
+      ClientHeight = 470
+      ClientWidth = 620
+      object ChatScroll: TScrollBox
+        Left = 0
+        Height = 470
+        Top = 0
+        Width = 620
+        HorzScrollBar.Visible = False
+        Align = alClient
+        BorderStyle = bsNone
         TabOrder = 0
-      end
-      object MailHint: TLabel
-        Left = 40
-        Height = 17
-        Top = 43
-        Width = 384
-        Align = alTop
-        BorderSpacing.Left = 40
-        BorderSpacing.Top = 4
-        BorderSpacing.Right = 16
-        Caption = ''
-        Font.Color = clGrayText
-        ParentFont = False
-        WordWrap = True
-      end
-      object AwayLabel: TLabel
-        Left = 16
-        Height = 17
-        Top = 76
-        Width = 408
-        Align = alTop
-        BorderSpacing.Left = 16
-        BorderSpacing.Top = 16
-        BorderSpacing.Right = 16
-        Caption = 'Show me as away when I have not touched the chat'
-        FocusControl = AwayBox
-      end
-      object AwayBox: TComboBox
-        Left = 16
-        Height = 31
-        Top = 97
-        Width = 408
-        Align = alTop
-        BorderSpacing.Left = 16
-        BorderSpacing.Top = 4
-        BorderSpacing.Right = 16
-        ItemHeight = 0
-        Items.Strings = (
-          'never'
-          'after 5 minutes'
-          'after 10 minutes'
-          'after 15 minutes'
-          'after 30 minutes'
-          'after an hour'
-        )
-        Style = csDropDownList
-        TabOrder = 1
-      end
-      object SizeLabel: TLabel
-        Left = 16
-        Height = 17
-        Top = 144
-        Width = 408
-        Align = alTop
-        BorderSpacing.Left = 16
-        BorderSpacing.Top = 16
-        BorderSpacing.Right = 16
-        Caption = 'Text size in the messages (this computer only)'
-      end
-      object SizeBox: TComboBox
-        Left = 16
-        Height = 31
-        Top = 165
-        Width = 408
-        Align = alTop
-        BorderSpacing.Left = 16
-        BorderSpacing.Top = 4
-        BorderSpacing.Right = 16
-        ItemHeight = 0
-        Items.Strings = (
-          'smaller'
-          'normal'
-          'larger'
-          'largest'
-        )
-        Style = csDropDownList
-        TabOrder = 2
-      end
-      object EmailLabel: TLabel
-        Left = 16
-        Height = 17
-        Top = 220
-        Width = 408
-        Align = alTop
-        BorderSpacing.Left = 16
-        BorderSpacing.Top = 16
-        BorderSpacing.Right = 16
-        Caption = 'Email (you can correct an unconfirmed address)'
-        FocusControl = EmailEdit
-        WordWrap = True
-      end
-      object EmailEdit: TEdit
-        Left = 16
-        Height = 29
-        Top = 240
-        Width = 408
-        Align = alTop
-        BorderSpacing.Left = 16
-        BorderSpacing.Top = 4
-        BorderSpacing.Right = 16
-        TabOrder = 3
-      end
-      object EmailState: TLabel
-        Left = 16
-        Height = 17
-        Top = 280
-        Width = 408
-        Align = alTop
-        BorderSpacing.Left = 16
-        BorderSpacing.Top = 4
-        BorderSpacing.Right = 16
-        Caption = ''
-        WordWrap = True
-      end
-      object AccountButtons: TPanel
-        Left = 16
-        Height = 68
-        Top = 320
-        Width = 408
-        Align = alTop
-        AutoSize = True
-        BevelOuter = bvNone
-        BorderSpacing.Left = 16
-        BorderSpacing.Top = 8
-        BorderSpacing.Right = 16
-        TabOrder = 4
-        object VerifyButton: TButton
+        object ChatContent: TPanel
           Left = 0
-          Height = 29
+          Height = 400
           Top = 0
-          Width = 408
+          Width = 620
           Align = alTop
           AutoSize = True
-          Caption = 'Send the verification mail again'
-          Hint = 'Send a confirmation link now, using the address above'
-          ShowHint = True
-          OnClick = VerifyButtonClick
+          BevelOuter = bvNone
           TabOrder = 0
+            object AwayLabel: TLabel
+              Left = 16
+              Height = 17
+              Top = 16
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 16
+              BorderSpacing.Right = 16
+              Caption = 'Show me as away when I have not touched the chat'
+              FocusControl = AwayBox
+            end
+            object AwayBox: TComboBox
+              Left = 16
+              Height = 31
+              Top = 37
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 4
+              BorderSpacing.Right = 16
+              ItemHeight = 0
+              Items.Strings = (
+                'never'
+                'after 5 minutes'
+                'after 10 minutes'
+                'after 15 minutes'
+                'after 30 minutes'
+                'after an hour'
+              )
+              Style = csDropDownList
+              TabOrder = 0
+            end
+            object MailCheck: TCheckBox
+              Left = 16
+              Height = 23
+              Top = 84
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 16
+              BorderSpacing.Right = 16
+              Caption = 'Email me about private messages and mentions I miss'
+              TabOrder = 1
+            end
+            object MailHint: TLabel
+              Left = 40
+              Height = 17
+              Top = 111
+              Width = 564
+              Align = alTop
+              BorderSpacing.Left = 40
+              BorderSpacing.Top = 4
+              BorderSpacing.Right = 16
+              Caption = ''
+              Font.Color = clGrayText
+              ParentFont = False
+              WordWrap = True
+            end
+            object ReceiptCheck: TCheckBox
+              Left = 16
+              Height = 23
+              Top = 144
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 16
+              BorderSpacing.Right = 16
+              Caption = 'Show others when I have read their private messages'
+              Visible = False
+              TabOrder = 2
+            end
+            object ReceiptHint: TLabel
+              Left = 40
+              Height = 34
+              Top = 171
+              Width = 564
+              Align = alTop
+              BorderSpacing.Left = 40
+              BorderSpacing.Top = 4
+              BorderSpacing.Right = 16
+              Caption = 'With this off, you do not see when others have read yours either.'
+              Font.Color = clGrayText
+              ParentFont = False
+              WordWrap = True
+              Visible = False
+            end
+            object PrefsPanel: TPanel
+              Left = 0
+              Height = 20
+              Top = 205
+              Width = 620
+              Align = alTop
+              BorderSpacing.Left = 0
+              BorderSpacing.Top = 0
+              BorderSpacing.Right = 16
+              AutoSize = True
+              BevelOuter = bvNone
+              TabOrder = 3
+            end
         end
-        object RefreshButton: TButton
-          Left = 0
-          Height = 29
-          Top = 40
-          Width = 408
-          Align = alTop
-          AutoSize = True
-          BorderSpacing.Top = 4
-          Caption = 'Check verification state'
-          Hint = 'After opening the link in your mail, check the account again'
-          ShowHint = True
-          OnClick = RefreshButtonClick
-          TabOrder = 1
-        end
-      end
-      object PasswordPanel: TPanel
-        Left = 16
-        Height = 190
-        Top = 400
-        Width = 408
-        Align = alTop
-        AutoSize = True
-        BevelOuter = bvNone
-        BorderSpacing.Left = 16
-        BorderSpacing.Top = 16
-        BorderSpacing.Right = 16
-        TabOrder = 5
-        object PasswordHint: TLabel
-          Left = 0
-          Height = 34
-          Top = 0
-          Width = 408
-          Align = alTop
-          Caption = ''
-          WordWrap = True
-        end
-        object PasswordLabel: TLabel
-          Left = 0
-          Height = 17
-          Top = 40
-          Width = 408
-          Align = alTop
-          BorderSpacing.Top = 8
-          Caption = 'New password (8 characters or more)'
-          FocusControl = PasswordEdit
-        end
-        object PasswordEdit: TEdit
-          Left = 0
-          Height = 29
-          Top = 60
-          Width = 408
-          Align = alTop
-          BorderSpacing.Top = 4
-          PasswordChar = '*'
-          TabOrder = 0
-        end
-        object RepeatLabel: TLabel
-          Left = 0
-          Height = 17
-          Top = 100
-          Width = 408
-          Align = alTop
-          BorderSpacing.Top = 8
-          Caption = 'Password again'
-          FocusControl = RepeatEdit
-        end
-        object RepeatEdit: TEdit
-          Left = 0
-          Height = 29
-          Top = 120
-          Width = 408
-          Align = alTop
-          BorderSpacing.Top = 4
-          PasswordChar = '*'
-          TabOrder = 1
-        end
-        object PasswordButton: TButton
-          Left = 0
-          Height = 29
-          Top = 160
-          Width = 408
-          Align = alTop
-          AutoSize = True
-          BorderSpacing.Top = 8
-          Caption = 'Set a password'
-          Hint = 'Save the password and key now; Cancel does not undo this action'
-          ShowHint = True
-          OnClick = PasswordButtonClick
-          TabOrder = 2
-        end
-      end
-      object AccountStatus: TLabel
-        Left = 16
-        Height = 17
-        Top = 800
-        Width = 408
-        Align = alTop
-        BorderSpacing.Left = 16
-        BorderSpacing.Top = 12
-        BorderSpacing.Right = 16
-        Caption = 'Account buttons take effect immediately; OK saves the preferences above.'
-        WordWrap = True
       end
     end
+    object ComputerPage: TTabSheet
+      Caption = 'This computer'
+      ClientHeight = 470
+      ClientWidth = 620
+      object ComputerScroll: TScrollBox
+        Left = 0
+        Height = 470
+        Top = 0
+        Width = 620
+        HorzScrollBar.Visible = False
+        Align = alClient
+        BorderStyle = bsNone
+        TabOrder = 0
+        object ComputerContent: TPanel
+          Left = 0
+          Height = 400
+          Top = 0
+          Width = 620
+          Align = alTop
+          AutoSize = True
+          BevelOuter = bvNone
+          TabOrder = 0
+            object NotesCheck: TCheckBox
+              Left = 16
+              Height = 23
+              Top = 16
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 16
+              BorderSpacing.Right = 16
+              Caption = 'Show a notification when a message arrives while I am in another program'
+              TabOrder = 0
+            end
+            object NotesHint: TLabel
+              Left = 40
+              Height = 34
+              Top = 43
+              Width = 564
+              Align = alTop
+              BorderSpacing.Left = 40
+              BorderSpacing.Top = 4
+              BorderSpacing.Right = 16
+              Caption = 'Choose what to be notified about in each channel''s menu: everything, mentions only, or nothing.'
+              Font.Color = clGrayText
+              ParentFont = False
+              WordWrap = True
+            end
+            object SizeLabel: TLabel
+              Left = 16
+              Height = 17
+              Top = 93
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 16
+              BorderSpacing.Right = 16
+              Caption = 'Text size in the messages'
+              FocusControl = SizeBox
+            end
+            object SizeBox: TComboBox
+              Left = 16
+              Height = 31
+              Top = 114
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 4
+              BorderSpacing.Right = 16
+              ItemHeight = 0
+              Items.Strings = (
+                'smaller'
+                'normal'
+                'larger'
+                'largest'
+              )
+              Style = csDropDownList
+              TabOrder = 1
+            end
+        end
+      end
+    end
+    object AccountPage: TTabSheet
+      Caption = 'Account'
+      ClientHeight = 470
+      ClientWidth = 620
+      object AccountScroll: TScrollBox
+        Left = 0
+        Height = 470
+        Top = 0
+        Width = 620
+        HorzScrollBar.Visible = False
+        Align = alClient
+        BorderStyle = bsNone
+        TabOrder = 0
+        object AccountContent: TPanel
+          Left = 0
+          Height = 400
+          Top = 0
+          Width = 620
+          Align = alTop
+          AutoSize = True
+          BevelOuter = bvNone
+          TabOrder = 0
+            object AccountHint: TLabel
+              Left = 16
+              Height = 17
+              Top = 16
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 16
+              BorderSpacing.Right = 16
+              Caption = 'The buttons here act at once. Cancel does not undo them.'
+              Font.Color = clGrayText
+              ParentFont = False
+              WordWrap = True
+            end
+            object CurrentLabel: TLabel
+              Left = 16
+              Visible = False
+              Height = 17
+              Top = 49
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 16
+              BorderSpacing.Right = 16
+              Caption = 'Your current password, for any change below'
+              FocusControl = CurrentEdit
+            end
+            object CurrentEdit: TEdit
+              Left = 16
+              Visible = False
+              Height = 29
+              Top = 70
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 4
+              BorderSpacing.Right = 16
+              PasswordChar = '*'
+              TabOrder = 0
+            end
+            object EmailLabel: TLabel
+              Left = 16
+              Height = 17
+              Top = 115
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 16
+              BorderSpacing.Right = 16
+              Caption = 'Email address'
+              FocusControl = EmailEdit
+            end
+            object EmailEdit: TEdit
+              Left = 16
+              Height = 29
+              Top = 136
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 4
+              BorderSpacing.Right = 16
+              TabOrder = 1
+            end
+            object EmailState: TLabel
+              Left = 16
+              Height = 17
+              Top = 169
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 4
+              BorderSpacing.Right = 16
+              Caption = ''
+              WordWrap = True
+            end
+            object AddressButton: TButton
+              Left = 16
+              Visible = False
+              Height = 29
+              Top = 194
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 8
+              BorderSpacing.Right = 16
+              AutoSize = True
+              Caption = 'Change the address'
+              OnClick = AddressButtonClick
+              TabOrder = 2
+            end
+            object VerifyButton: TButton
+              Left = 16
+              Visible = False
+              Height = 29
+              Top = 231
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 8
+              BorderSpacing.Right = 16
+              AutoSize = True
+              Caption = 'Send the confirmation email again'
+              Hint = 'Send a confirmation link now, using the address above'
+              ShowHint = True
+              OnClick = VerifyButtonClick
+              TabOrder = 3
+            end
+            object RefreshButton: TButton
+              Left = 16
+              Visible = False
+              Height = 29
+              Top = 264
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 4
+              BorderSpacing.Right = 16
+              AutoSize = True
+              Caption = 'Check again'
+              Hint = 'After you open the link in the email, check your account again'
+              ShowHint = True
+              OnClick = RefreshButtonClick
+              TabOrder = 4
+            end
+            object PasswordHint: TLabel
+              Left = 16
+              Height = 17
+              Top = 313
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 20
+              BorderSpacing.Right = 16
+              Caption = ''
+              WordWrap = True
+            end
+            object PasswordLabel: TLabel
+              Left = 16
+              Height = 17
+              Top = 338
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 8
+              BorderSpacing.Right = 16
+              Caption = 'New password (8 characters or more)'
+              FocusControl = PasswordEdit
+            end
+            object PasswordEdit: TEdit
+              Left = 16
+              Height = 29
+              Top = 359
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 4
+              BorderSpacing.Right = 16
+              PasswordChar = '*'
+              TabOrder = 5
+            end
+            object RepeatLabel: TLabel
+              Left = 16
+              Height = 17
+              Top = 396
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 8
+              BorderSpacing.Right = 16
+              Caption = 'New password again'
+              FocusControl = RepeatEdit
+            end
+            object RepeatEdit: TEdit
+              Left = 16
+              Height = 29
+              Top = 417
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 4
+              BorderSpacing.Right = 16
+              PasswordChar = '*'
+              TabOrder = 6
+            end
+            object PasswordButton: TButton
+              Left = 16
+              Height = 29
+              Top = 454
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 8
+              BorderSpacing.Right = 16
+              AutoSize = True
+              Caption = 'Change the password'
+              OnClick = PasswordButtonClick
+              TabOrder = 7
+            end
+            object KeysButton: TButton
+              Left = 16
+              Height = 29
+              Top = 491
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 8
+              BorderSpacing.Right = 16
+              AutoSize = True
+              Caption = 'Set up locked conversations'
+              Hint = 'Makes the key for locked conversations, with your current password'
+              ShowHint = True
+              OnClick = KeysButtonClick
+              Visible = False
+              TabOrder = 8
+            end
+            object WebHint: TLabel
+              Left = 16
+              Height = 17
+              Top = 540
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 20
+              BorderSpacing.Right = 16
+              Caption = 'Sign-ins through GitHub and others, the apps signed in, and closing the account are on your profile page on the website.'
+              WordWrap = True
+            end
+            object WebButton: TButton
+              Left = 16
+              Height = 29
+              Top = 565
+              Width = 588
+              Align = alTop
+              BorderSpacing.Left = 16
+              BorderSpacing.Top = 8
+              BorderSpacing.Right = 16
+              BorderSpacing.Bottom = 16
+              AutoSize = True
+              Caption = 'Open my profile page in the browser'
+              Hint = 'The browser may ask you to sign in there first'
+              ShowHint = True
+              OnClick = WebButtonClick
+              TabOrder = 9
+            end
+        end
+      end
+    end
+  end
+  object StatusLabel: TLabel
+    Left = 16
+    Height = 17
+    Top = 515
+    Width = 608
+    Align = alBottom
+    BorderSpacing.Left = 16
+    BorderSpacing.Top = 8
+    BorderSpacing.Right = 16
+    Caption = ''
+    WordWrap = True
   end
   object ButtonPanel1: TButtonPanel
     Left = 16
     Height = 36
-    Top = 900
-    Width = 408
+    Top = 548
+    Width = 608
     Align = alBottom
     BorderSpacing.Left = 16
-    BorderSpacing.Top = 16
+    BorderSpacing.Top = 12
     BorderSpacing.Right = 16
     BorderSpacing.Bottom = 16
     ShowButtons = [pbOK, pbCancel]
     ShowGlyphs = []
-    TabOrder = 6
+    TabOrder = 1
   end
 end

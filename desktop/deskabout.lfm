@@ -10,8 +10,10 @@ object AboutForm: TAboutForm
   ClientHeight = 260
   ClientWidth = 400
   Constraints.MinWidth = 400
+  KeyPreview = True
   OnCreate = FormCreate
-  Position = poOwnerFormCenter
+  OnKeyDown = FormKeyDown
+  Position = poMainFormCenter
   object Logo: TImage
     Left = 16
     Height = 96

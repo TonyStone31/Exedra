@@ -321,7 +321,7 @@ rtl.module("KeysPage",["System","JS","Web","weborworker"],function () {
       };
       Tries += 1;
       if (Tries > 600) {
-        Gone(new Error(window.t("Nobody took the beam.")));
+        Gone(new Error(window.t("Nobody accepted the beam.")));
         return;
       };
       window.setTimeout(function () {
@@ -385,7 +385,7 @@ rtl.module("KeysPage",["System","JS","Web","weborworker"],function () {
     var Peer = null;
     var Received = null;
     Beam = await (await fetch("/api/beam?token=" + ("" + Token))).json();
-    if (!Boolean(Beam["offer"])) throw new Error(window.t("That beam is over."));
+    if (!Boolean(Beam["offer"])) throw new Error(window.t("That beam has ended."));
     Peer = new RTCPeerConnection(pas.JS.New(["iceServers",await $impl.IceServers()]));
     Received = new Promise(function (Done, Fail) {
       Peer.ondatachannel = function (E) {
@@ -416,7 +416,7 @@ rtl.module("KeysPage",["System","JS","Web","weborworker"],function () {
           };
         };
         Channel.onclose = function (C) {
-          if (!Boolean(Head) || (Got < Head.size)) Fail(new Error(window.t("The beam was cut off.")));
+          if (!Boolean(Head) || (Got < Head.size)) Fail(new Error(window.t("The beam was interrupted.")));
         };
       };
     });

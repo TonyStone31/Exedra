@@ -166,7 +166,7 @@ begin
     Who := VarToStr(Value('SELECT name FROM users WHERE mail_key = :k', [Key]));
   if Who = '' then
   begin
-    SendText(AResponse, 404, 'That link is not known here.');
+    SendText(AResponse, 404, 'This site does not know that link.');
     Exit;
   end;
   if ARequest.Method = 'POST' then

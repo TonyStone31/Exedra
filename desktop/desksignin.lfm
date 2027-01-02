@@ -170,7 +170,7 @@ object SignInForm: TSignInForm
       Width = 372
       Align = alTop
       BorderSpacing.Bottom = 4
-      Caption = 'Email (needed where the server sends a verification mail)'
+      Caption = 'Email (needed if the server sends a confirmation email)'
       FocusControl = EmailEdit
       WordWrap = True
     end
@@ -276,6 +276,33 @@ object SignInForm: TSignInForm
       AutoSize = True
       Caption = 'No account yet? &Join'
       OnClick = JoinLabelClick
+      TabOrder = 0
+    end
+  end
+  object ForgotRow: TPanel
+    Left = 24
+    Height = 34
+    Top = 1150
+    Width = 372
+    Align = alTop
+    BevelOuter = bvNone
+    BorderSpacing.Left = 24
+    BorderSpacing.Right = 24
+    BorderSpacing.Bottom = 20
+    TabOrder = 7
+    object ForgotButton: TButton
+      AnchorSideLeft.Control = ForgotRow
+      AnchorSideLeft.Side = asrCenter
+      AnchorSideTop.Control = ForgotRow
+      Left = 100
+      Height = 29
+      Top = 0
+      Width = 172
+      AutoSize = True
+      Caption = '&Forgot your password?'
+      Hint = 'Opens the server''s sign-in page in the browser'
+      ShowHint = True
+      OnClick = ForgotButtonClick
       TabOrder = 0
     end
   end

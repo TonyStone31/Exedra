@@ -249,9 +249,9 @@ var
 begin
   Fields := HiddenField('topic_id', IntToStr(TopicId)) + HiddenField('page', IntToStr(Page)) + HiddenField('value', IntToStr(Ord(not Following)));
   if Following then
-    Result := FollowForm(Fields, Say('Following') + ' ✓', Say('You hear of replies to this topic. Press to stop following it.'), True)
+    Result := FollowForm(Fields, Say('Following') + ' ✓', Say('You follow the replies to this topic. Press to stop following it.'), True)
   else
-    Result := FollowForm(Fields, Say('Follow'), Say('Hear of replies to this topic: a notice here, and a mail.'), False);
+    Result := FollowForm(Fields, Say('Follow'), Say('Follow the replies to this topic: you get a notice here and a mail.'), False);
 end;
 
 function FollowFormPage(R: TRequest): string;
@@ -409,7 +409,7 @@ end;
 function RemoveWords(Action: TForumDelete): string;
 begin
   case Action of
-    fdHide: Result := Say('This hides the first post; the replies stay. To take the whole topic out of view, a moderator hides the topic.');
+    fdHide: Result := Say('This hides only the first post; the replies stay. To hide everything, a moderator can hide the whole topic.');
     fdTopic: Result := Say('This deletes the topic.');
     else
       Result := Say('Delete this post?');
@@ -427,7 +427,7 @@ begin
     Result := '<p>' + E(Format(Say('%s cannot post in the forum.'), [Item.Get('author', '')])) + '</p>' + Form('member/stop', Fields +
       HiddenField('value', '0'), Say('Let them post again'))
   else
-    Result := '<p>' + E(Format(Say('Stop %s posting in the forum? They can still read it, and the rest of the site is not touched.'), [Item.Get('author', '')])) +
+    Result := '<p>' + E(Format(Say('Stop %s from posting in the forum? They can still read it, and nothing changes for them on the rest of the site.'), [Item.Get('author', '')])) +
       '</p>' + Form('member/stop', Fields + HiddenField('value', '1') + Input('reason', Say('Reason'), '', 500), Say('Stop posting'));
 end;
 
@@ -722,7 +722,7 @@ begin
     Exit;
   if not FindFollowKey(R.RouteParams['key'], Found) then
   begin
-    SendText(S, 404, Say('That link is not known here.'));
+    SendText(S, 404, Say('This site does not know that link.'));
     Exit;
   end;
   All := string(ExcludeTrailingPathDelimiter(R.PathInfo)).EndsWith('/all');
@@ -732,7 +732,7 @@ begin
     if All then
     begin
       SaveMemberPref(Found.UserId, ForumMailPref, False);
-      Text := Format(Say('Done. %s gets no more mail from the forum. The topics stay followed, with a notice on the site for each reply.'), [Found.Member]);
+      Text := Format(Say('Done. %s will get no more mail from the forum. The topics are still followed, with a notice on the site for each reply.'), [Found.Member]);
     end
     else
     begin
@@ -742,7 +742,7 @@ begin
     Text := '<p>' + E(Text) + '</p><p>' + W('Sign in to change it back: Follow on the topic''s page, the mail on your profile page.') + '</p>';
   end
   else if All then
-    Text := '<p>' + E(Format(Say('Stop all mail from the forum for %s? The topics stay followed.'), [Found.Member])) + '</p><form method="post">' +
+    Text := '<p>' + E(Format(Say('Stop all mail from the forum for %s? The topics are still followed.'), [Found.Member])) + '</p><form method="post">' +
       Button(Say('Stop all forum mail')) + '</form>'
   else
     Text := '<p>' + E(Format(Say('Stop following "%s" for %s? No more mail or notices about it.'), [Found.Title, Found.Member])) +
@@ -825,7 +825,7 @@ begin
         Title := Say('Topics you follow');
         Address := Path;
         Data := Recent(Page, Me, False, True);
-        Content := '<p class="forum-description">' + W('You hear of replies in these topics: a notice on the site, and a mail if you want one. Your profile page has the choices.')
+        Content := '<p class="forum-description">' + W('For each reply in these topics you get a notice on the site, and a mail if you want one. You can choose this on your profile page.')
           + '</p>' + ForumPager(Address, Page, Data.Get('has_more', False)) + ForumTopicsHtml(Data.Arrays['topics'], True);
         if Data.Arrays['topics'].Count > 0 then
           Content := Content + '<details class="forum-follow-all"><summary>' + W('Stop following all of them') + '</summary>' +
@@ -926,7 +926,7 @@ begin
         if Me.Id = 0 then
           Content := Content + '<p class="forum-guest"><a class="primary" href="/signin?return=' + HTTPEncode(Address) + '">' + W('Sign in to reply') + '</a></p>'
         else if ForumStopped(Me.Id) then
-          Content := Content + '<p class="forum-guest forum-hidden">' + W('A moderator has stopped you posting in the forum.') + '</p>';
+          Content := Content + '<p class="forum-guest forum-hidden">' + W('A moderator has stopped you from posting in the forum.') + '</p>';
         if Writable(Me) and not Topic.Get('hidden', False) and (not Topic.Get('locked', False) or Moderate(Me)) then
           Content := Content + '<section id="quick-reply" data-forum-tools hidden><h2>' + W('Quick reply') + '</h2><p class="forum-quote-hint">' +
             W('To quote part of a post, select the words in it and press Quote selection.') + '</p>' +

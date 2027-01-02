@@ -156,7 +156,7 @@ begin
   if Truthy(Data['unlisted_proxies']) then
     Box.appendChild(C.el('p', 'problem', T('Requests arrive through %s, which the config file does not name under proxies. Until it does, every visitor looks like that one address and the guard cannot tell them apart.', Data['unlisted_proxies'])));
   Box.appendChild(C.el('h2', '', T('Community modules')));
-  Box.appendChild(C.el('p', 'hint', T('Each module can be on or off. A module that is off has no pages and no entries here; what it holds is kept.')));
+  Box.appendChild(C.el('p', 'hint', T('Each module can be on or off. A module that is off has no pages and no entries here, but its content is kept.')));
   Cards := C.el('div', 'part-cards');
   Box.appendChild(Cards);
   Names := new(['chat', T('Chat'), 'wiki', T('Wiki'), 'forum', T('Forum'), 'myirc', T('My IRC')]);
@@ -205,9 +205,15 @@ end;
 // The site's icon (made in every size from one square picture) and the
 // logo in the header.
 procedure AdminLook(Box: TJSHTMLElement);
-var
-  Logo: TJSHTMLElement;
-  Shown: string;
+
+  // the logo's address as the page has it, with its age, when it has it
+  function Shown(const Theme, Plain: string): string;
+  var
+    Logo: TJSHTMLElement;
+  begin
+    Logo := C.find('.brandlogo.' + Theme);
+    if Truthy(Logo) then Result := string(TJSObject(Logo)['src']) else Result := Plain;
+  end;
 
   procedure Part(const What: string; Title, Hint: JSValue; const Preview: string);
   var
@@ -235,7 +241,9 @@ var
     TJSObject(Img)['alt'] := '';
     Img.addEventListener('error', TJSRawEventHandler(procedure(E: TJSEvent) begin Img.hidden := True; end));
     Img.addEventListener('load', TJSRawEventHandler(procedure(E: TJSEvent) begin Img.hidden := False; end));
-    TJSObject(Img)['src'] := Preview;
+    // without one for the light theme there is nothing to ask for
+    Img.hidden := (What = 'logo-light') and not Truthy(C.find('.brandlogo.for-light'));
+    if not Img.hidden then TJSObject(Img)['src'] := Preview;
     FileBox := C.el('input');
     TJSObject(FileBox)['type'] := 'file';
     TJSObject(FileBox)['name'] := 'picture';
@@ -261,10 +269,9 @@ var
   end;
 
 begin
-  Logo := C.find('.brandlogo');
   Part('icon', T('Icon'), T('One square PNG or JPEG, 512 by 512 pixels or more. It becomes the browser tab icon, the installed app''s icon and the notification icon, in every size they need.'), '/icon-192.png');
-  if Truthy(Logo) then Shown := string(TJSObject(Logo)['src']) else Shown := '/site/logo.png';
-  Part('logo', T('Logo'), T('Shown in the header, 32 pixels high, beside the name or instead of it (Settings, "Show the name beside the logo"). It sits on the dark header bar in both themes, so use light lettering. A wide PNG with a clear background works best.'), Shown);
+  Part('logo', T('Logo'), T('Shown in the header, 32 pixels high, beside the name or instead of it (Settings, "Show the name beside the logo"). This one is for the dark theme, so use light lettering. A wide PNG with a clear background works best.'), Shown('for-dark', Shown('for-both', '/site/logo.png')));
+  Part('logo-light', T('Logo for the light theme'), T('The same logo in dark lettering. Without it the light theme shows the one above on a dark ground.'), Shown('for-light', '/site/logo-light.png'));
 end;
 
 end.

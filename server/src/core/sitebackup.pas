@@ -585,7 +585,7 @@ var
     if Line <> FORMAT_LINE then
     begin
       CloseFile(Dump);
-      raise Exception.Create('This is not a backup made here: the database file starts wrong.');
+      raise Exception.Create('This is not a backup made here: the database file does not start as it should.');
     end;
   end;
 
@@ -2005,7 +2005,7 @@ begin
     Name := ChangeFileExt(Name, '') + '-' + FormatDateTime('yyyymmdd-hhnnss', Now) + '.zip';
   if not RenameFile(Part, BackupsFolder + Name) then
   begin
-    SendText(AResponse, 500, 'The file arrived but could not be named.');
+    SendText(AResponse, 500, 'The file arrived but could not be renamed.');
     Exit;
   end;
   Log(Me.Name + ' uploaded backup ' + Name + ' (' + IntToStr(Size) + ' bytes)');
@@ -2040,7 +2040,7 @@ initialization
   InitCriticalSection(JobLock);
   RegisterPermission('manage-backups', 'Make, download and restore backups of the whole site (as good as an admin: a backup holds everything)', 'admin');
   RegisterAdminSection('backup', 'Backup', 'manage-backups');
-  RegisterSetting('backup_keep', 'Backups made on the admin page to keep (the oldest are dropped; uploads stay)', '5', 'number', 'Safety');
+  RegisterSetting('backup_keep', 'How many backups made on the admin page to keep (the oldest are deleted; uploaded backups stay)', '5', 'number', 'Safety');
   RegisterAdminRoute('/api/admin/backup', 'manage-backups');
   RegisterAdminRoute('/api/admin/backup/file', 'manage-backups');
   RegisterAdminRoute('/api/admin/backup/make', 'manage-backups');

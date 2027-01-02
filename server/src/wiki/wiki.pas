@@ -812,8 +812,8 @@ begin
     // an editor opened before the page existed sends 0: someone saving the
     // page first is a conflict too
     if (Page.Id > 0) and (Base <> Page.Rev) then
-      Exit(SiteWord(ReaderLanguage(ARequest), 'Somebody saved this page while you were writing.') + ' ' + SiteWord(ReaderLanguage(ARequest),
-        'Open it again and put your change into the new text.'));
+      Exit(SiteWord(ReaderLanguage(ARequest), 'Someone else saved this page while you were writing.') + ' ' + SiteWord(ReaderLanguage(ARequest),
+        'Open the page again and make your change in the new text.'));
     Heading := Trim(Title);
     if Heading = '' then
       Heading := Page.Title;
@@ -826,7 +826,7 @@ begin
     if Page.Id = 0 then
     begin
       if Trim(Body) = '' then
-        Exit(SiteWord(ReaderLanguage(ARequest), 'An empty page is not kept.'));
+        Exit(SiteWord(ReaderLanguage(ARequest), 'An empty page cannot be saved.'));
       Exec('INSERT INTO wiki_pages (name_key, slug, title, body, html, lang, rev, locked, updated, updated_by, rendered)' +
         ' VALUES (:k, :s, :t, :b, :h, :lang, 1, 0, NOW(), :u, :v)', [LowerCase(Slug), Slug, Heading, Body, Html, SlugLanguage(Slug), Me.Id, WikiRenderVersion]);
       Page.Id := LastId;
@@ -934,7 +934,7 @@ var
   TransactionOpen: boolean;
 begin
   if not Can(Me, 'wiki-delete') then
-    Exit(SiteWord(ReaderLanguage(ARequest), 'Only a moderator deletes a page.'));
+    Exit(SiteWord(ReaderLanguage(ARequest), 'Only a moderator can delete a page.'));
   TransactionOpen := False;
   try
     Exec('START TRANSACTION', []);
@@ -945,7 +945,7 @@ begin
     begin
       Exec('ROLLBACK', []);
       TransactionOpen := False;
-      Exit(SiteWord(ReaderLanguage(ARequest), 'This page is locked; only moderators change it.'));
+      Exit(SiteWord(ReaderLanguage(ARequest), 'This page is locked. Only moderators can change it.'));
     end;
     if Page.Id = 0 then
       Exit(SiteWord(ReaderLanguage(ARequest), 'There is no page by this name yet.'));
@@ -977,14 +977,14 @@ var
   TransactionOpen: boolean;
 begin
   if not Can(Me, 'wiki-delete') then
-    Exit(SiteWord(ReaderLanguage(ARequest), 'Only a moderator brings a page back.'));
+    Exit(SiteWord(ReaderLanguage(ARequest), 'Only a moderator can bring a page back.'));
   Targets := TStringList.Create;
   TransactionOpen := False;
   try
     Exec('START TRANSACTION', []);
     TransactionOpen := True;
     if PageExists(Slug) then
-      Exit(SiteWord(ReaderLanguage(ARequest), 'A new page has this name now; move it away first.'));
+      Exit(SiteWord(ReaderLanguage(ARequest), 'A new page has this name now. Move that page to another name first.'));
     PageId := IntValue('SELECT COALESCE(MAX(page_id), 0) FROM wiki_deleted WHERE name_key = :k', [LowerCase(Slug)]);
     Name := VarToStr(Value('SELECT slug FROM wiki_deleted WHERE page_id = :p LIMIT 1', [PageId]));
     Locked := IntValue('SELECT locked FROM wiki_deleted WHERE page_id = :p', [PageId]);
@@ -1431,7 +1431,7 @@ begin
   else
     Result := Result + Format(W(ARequest, 'Revision %d.'), [Page.Rev]);
   if Page.Locked then
-    Result := Result + ' ' + W(ARequest, 'Locked: only moderators change it.');
+    Result := Result + ' ' + W(ARequest, 'Locked: only moderators can change this page.');
   Result := Result + '</p>';
 end;
 
@@ -1760,7 +1760,7 @@ begin
   else if Action = 'lock' then
   begin
     if not Can(Me, 'wiki-lock') or (Page.Id = 0) then
-      Problem := SiteWord(ReaderLanguage(ARequest), 'Only a moderator locks a page.')
+      Problem := SiteWord(ReaderLanguage(ARequest), 'Only a moderator can lock a page.')
     else
     begin
       Exec('UPDATE wiki_pages SET locked = :l WHERE id = :i', [Ord(ARequest.ContentFields.Values['locked'] = '1'), Page.Id]);
@@ -1771,8 +1771,8 @@ begin
   begin
     // one section came: it goes into the text it was taken from, and no other
     if (EditPage.Rev <> Page.Rev) or not ReplaceSection(Page.Body, Section, ARequest.ContentFields.Values['body'], Whole) then
-      Problem := SiteWord(ReaderLanguage(ARequest), 'Somebody saved this page while you were writing.') + ' ' +
-        SiteWord(ReaderLanguage(ARequest), 'Open it again and put your change into the new text.')
+      Problem := SiteWord(ReaderLanguage(ARequest), 'Someone else saved this page while you were writing.') + ' ' +
+        SiteWord(ReaderLanguage(ARequest), 'Open the page again and make your change in the new text.')
     else
       Problem := SavePage(Me, Slug, Page.Title, Whole, ARequest.ContentFields.Values['summary'], EditPage.Rev, ARequest);
   end
@@ -1802,7 +1802,7 @@ begin
     if Me.Id = 0 then
       Problem := SiteWord(ReaderLanguage(ARequest), 'Sign in to write here.')
     else
-      Problem := SiteWord(ReaderLanguage(ARequest), 'This page is locked; only moderators change it.');
+      Problem := SiteWord(ReaderLanguage(ARequest), 'This page is locked. Only moderators can change it.');
     SendWiki(ARequest, AResponse, Page.Title, '<h1>' + E(Page.Title) + '</h1><p class="notice">' + E(Problem) + '</p>', 'edit');
   end
   else
@@ -1833,7 +1833,7 @@ begin
     Target := LoadPage(RedirectTarget(Page.Body));
     if (Target.Id > 0) and (RedirectTarget(Target.Body) = '') then
     begin
-      Notice := '<p class="notice redirected">' + W(ARequest, 'Sent here from') + ' <a href="' + PageUrl(Page.Slug) + '?redirect=no">' + E(Page.Title) + '</a>.</p>';
+      Notice := '<p class="notice redirected">' + W(ARequest, 'Redirected from') + ' <a href="' + PageUrl(Page.Slug) + '?redirect=no">' + E(Page.Title) + '</a>.</p>';
       Page := Target;
     end;
   end;
@@ -1896,7 +1896,7 @@ begin
     if Can(Me, 'wiki-delete') then
       SendWiki(ARequest, AResponse, Page.Title, DeleteForm(ARequest, Page, '', ''), 'edit')
     else
-      SendWiki(ARequest, AResponse, Page.Title, '<h1>' + E(Page.Title) + '</h1><p class="notice">' + W(ARequest, 'Only a moderator deletes a page.') + '</p>', 'edit');
+      SendWiki(ARequest, AResponse, Page.Title, '<h1>' + E(Page.Title) + '</h1><p class="notice">' + W(ARequest, 'Only a moderator can delete a page.') + '</p>', 'edit');
     Exit;
   end;
   if (ARequest.QueryFields.Values['history'] = '1') and (Page.Id > 0) then
@@ -2159,9 +2159,9 @@ begin
     SendWiki(ARequest, AResponse, SiteWord(ReaderLanguage(ARequest), 'Message sent'), SENT, 'contact')
   else if (Contact = '') or (Words = '') then
     SendWiki(ARequest, AResponse, SiteWord(ReaderLanguage(ARequest), 'Message the admin'), ContactForm(OnPage, SiteWord(ReaderLanguage(ARequest),
-      'Say how to reach you, and write your message.'), ARequest), 'contact')
+      'Tell us how to reach you, and write your message.'), ARequest), 'contact')
   else if TooManyTries(Ip, 'contact', 5, 60) then
-    SendText(AResponse, 429, SiteWord(ReaderLanguage(ARequest), 'That is a lot of messages for one hour.') + ' ' + SiteWord(ReaderLanguage(ARequest), 'Try again later.'))
+    SendText(AResponse, 429, SiteWord(ReaderLanguage(ARequest), 'You have sent too many messages in one hour.') + ' ' + SiteWord(ReaderLanguage(ARequest), 'Try again later.'))
   else
   begin
     NoteTry(Ip, 'contact');
@@ -2347,7 +2347,7 @@ begin
   finally
     Free;
   end;
-  Html := Html + '<h2>' + W(ARequest, 'Writing here lately') + '</h2>';
+  Html := Html + '<h2>' + W(ARequest, 'Recent contributors') + '</h2>';
   if Recent <> '' then
     Html := Html + '<ul class="contributors">' + Recent + '</ul>'
   else
@@ -2364,7 +2364,7 @@ begin
     end;
     Html := Html + '</ul>';
     if ContributorsTotal > ContributorRows.Count then
-      Html := Html + '<p>' + Format(W(ARequest, 'And %s more people. The foot of each page names everyone who edited it.'),
+      Html := Html + '<p>' + Format(W(ARequest, 'And %s more people. The bottom of each page names everyone who edited it.'),
         [FormatFloat('#,##0', ContributorsTotal - ContributorRows.Count)]) + '</p>';
   finally
     LeaveCriticalSection(ContributorsLock);
@@ -2561,7 +2561,7 @@ begin
   CategoryName := Trim(HTTPDecode(ARequest.RouteParams['category']));
   if CategoryName = '' then
   begin
-    SendText(AResponse, 404, SiteWord(ReaderLanguage(ARequest), 'No category named.'));
+    SendText(AResponse, 404, SiteWord(ReaderLanguage(ARequest), 'No category was named.'));
     Exit;
   end;
   List := ListPages(ARequest.QueryFields.Values['from'], CategoryName, FilterLanguage(ARequest));
@@ -3012,7 +3012,7 @@ initialization
   RegisterPermission('wiki-delete', 'Delete a wiki page, and bring one back', 'moderator,admin');
   RegisterPermission('wiki-settings', 'Change the wiki''s settings', 'admin');
   RegisterSettingsKeeper('Wiki', 'wiki-settings');
-  RegisterRole('wiki-moderator', 'Keeps the peace in the wiki', 'wiki-lock,wiki-delete,wiki-files-moderate');
+  RegisterRole('wiki-moderator', 'Moderates the wiki', 'wiki-lock,wiki-delete,wiki-files-moderate');
   RegisterRole('wiki-admin', 'Runs the wiki: its pages, pictures and emoji', 'wiki-lock,wiki-delete,wiki-files-moderate,wiki-emoji,wiki-settings,view-admin');
   // the pages each page links to: backlinks, wanted pages, red links
   RegisterTable('CREATE TABLE IF NOT EXISTS wiki_links (page_id INT NOT NULL, target_key VARCHAR(180) NOT NULL, target VARCHAR(180) NOT NULL,' +

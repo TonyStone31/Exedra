@@ -1702,6 +1702,9 @@ rtl.module("System",[],function () {
   this.Pos = function (Search, InString) {
     return InString.indexOf(Search)+1;
   };
+  this.Pos$1 = function (Search, InString, StartAt) {
+    return InString.indexOf(Search,StartAt-1)+1;
+  };
   $mod.$init = function () {
     rtl.exitcode = 0;
   };

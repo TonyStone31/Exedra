@@ -75,7 +75,7 @@ begin
   Result := '<section class="catalog-report">';
   case ARequest.QueryFields.Values['reported'] of
     '1': Result := Result + '<p class="notice" role="status">' + E(Say('Thank you. The admins will look at this entry.')) + '</p>';
-    '0': Result := Result + '<p class="notice" role="status">' + E(Say('Your report is taken back.')) + '</p>';
+    '0': Result := Result + '<p class="notice" role="status">' + E(Say('Your report has been taken back.')) + '</p>';
   end;
   // a site's own line above the form, such as how to reach its admins: RegisterCatalogText('report-lead', ...)
   Result := Result + CatalogTexts('report-lead') + BadgePart(ARequest, Id);
@@ -178,7 +178,7 @@ begin
     if not AllowAttempt('member ' + IntToStr(Me.Id), 'catreport', SettingInt('catreport_member', 20), 60) then
     begin
       AResponse.SetCustomHeader('Retry-After', '3600');
-      SendText(AResponse, 429, Say('That is a lot of reports in one hour. Try again later.'));
+      SendText(AResponse, 429, Say('You have sent too many reports in one hour. Try again later.'));
       Exit;
     end;
     Note := CatalogRoomText(Trim(ARequest.ContentFields.Values['note']), 500);

@@ -238,9 +238,9 @@ begin
   if (Room.Id = 0) or (Room.Kind <> 'channel') or not CanRead(Me, Room) then
     SendText(AResponse, 404, 'No channel by that name.')
   else if not Room.Private then
-    SendText(AResponse, 403, 'A public channel is not deleted from here. Ask whoever runs the site.')
+    SendText(AResponse, 403, 'You cannot delete a public channel from here. Ask an admin of this site.')
   else if not RoomCan(Me, 'delete-channel', Room) then
-    SendText(AResponse, 403, 'Only the channel''s owner deletes it.')
+    SendText(AResponse, 403, 'Only the channel''s owner can delete it.')
   else
   begin
     DeleteChannel(Room);
@@ -261,7 +261,7 @@ begin
   if (Room.Id = 0) or (Room.Kind <> 'channel') then
     SendText(AResponse, 404, 'No channel by that name.')
   else if Room.Private then
-    SendText(AResponse, 403, 'A private channel is deleted from the Private tab.')
+    SendText(AResponse, 403, 'You can only delete a private channel from the Private tab.')
   else if SameText(Room.Slug, Trim(Setting('start_room', ''))) then
     SendText(AResponse, 409, 'New members and visitors land in #' + Room.Slug + '. Choose another channel for them in the settings first.')
   else

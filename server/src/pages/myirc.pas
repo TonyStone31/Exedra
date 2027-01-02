@@ -138,6 +138,6 @@ initialization
   Me.my_irc := True;
   StartLines;
   StartCompose;
-  Extras.groups.unshift(new(['draw', @DrawGroup]));
+  Extras.groups.unshift(new(['key', 'myirc', 'tab', T('My IRC'), 'path', '/my-irc', 'draw', @DrawList]));
   C.parts.push(new(['start', @StartPart, 'view', @ViewPart, 'open', @OpenPart, 'owns', @Owns, 'leave', @Leave, 'heard', @Heard]));
 end.

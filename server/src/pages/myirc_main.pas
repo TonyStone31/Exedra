@@ -34,7 +34,7 @@ function StateDot(N: TNetwork): string;
 
 implementation
 
-uses myirc_list, myirc_lines, myirc_people, myirc_compose, myirc_forms;
+uses myirc_list, myirc_lines, myirc_people, myirc_compose, myirc_forms, myirc_search;
 
 var
   Asked: NativeInt = 0;       // counts the requests for the list
@@ -79,7 +79,7 @@ begin
   if N.state <> 'on' then Exit;
   Result := Result + '. ' + T('You are %s.', N.me);
   if N.account <> '' then Result := Result + ' ' + T('Logged in as %s.', N.account);
-  if N.certificate then Result := Result + ' ' + T('It logs in by itself.');
+  if N.certificate then Result := Result + ' ' + T('The site logs you in automatically.');
   if not SameName(N.me, N.nick) then Result := Result + ' ' + T('The nick you want is %s.', N.nick);
 end;
 
@@ -122,6 +122,7 @@ begin
   Titles := El('div', 'titles');
   Titles.append(Name, Topic);
   Tools := El('div', 'headtools');
+  if Cur.kind <> 'server' then Tools.appendChild(SearchButton);
   if Cur.kind = 'channel' then Tools.appendChild(PeopleButton);
   More := IconBtn('down', T('More'));
   Hear(More, 'click', procedure(E: TJSEvent) begin MessageMenu(More, WindowItems(Cur, CurNet)); end);

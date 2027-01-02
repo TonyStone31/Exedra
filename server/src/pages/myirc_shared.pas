@@ -93,6 +93,7 @@ type
   TPerson = class external name 'Object'(TJSObject)
     name: string;
     rank: string;
+    away: boolean;
   end;
   TMenuWork = reference to procedure;
 
@@ -141,6 +142,8 @@ function Item(const Words: string; Work: TMenuWork; const Icon: string = ''; con
 function PlainText(const Text: string): string;
 procedure PutText(Into: TEl; const Text: string);
 function NickClass(const Nick: string): string;
+// A name in small letters, to look it up by.
+function Small(const Name: string): string;
 function SameName(const A, B: string): boolean;
 
 function Stored(const Key: string): string;
@@ -325,9 +328,14 @@ begin
   Result := 'nick nick-' + Txt(Side.hue(TJSString(Nick).toLowerCase) mod 10);
 end;
 
+function Small(const Name: string): string;
+begin
+  Result := TJSString(Name).toLowerCase;
+end;
+
 function SameName(const A, B: string): boolean;
 begin
-  Result := TJSString(A).toLowerCase = TJSString(B).toLowerCase;
+  Result := Small(A) = Small(B);
 end;
 
 // --------------------------------------------------------------- storage

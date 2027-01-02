@@ -203,7 +203,7 @@ var
       Li := C.el('li');
       B := C.el('button', 'lv-link', A['ip']);
       TJSObject(B)['type'] := 'button';
-      B.title := T('Its whole story under Address: score, blocks, requests');
+      B.title := T('All its details under Address: score, blocks, requests');
       B.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent)
         var
           Today, Back: string;
@@ -269,7 +269,7 @@ var
     function Reopen: JSValue; async;
     begin
       C.toast(await(JSValue, C.post('/api/admin/member', new(['name', U['name'], 'reopen', '1']))));
-      C.toast(T('It has no password now: make a password link for %s.', U['name']));
+      C.toast(T('The account has no password now. Make a password link for %s.', U['name']));
       Again;
     end;
 
@@ -303,7 +303,7 @@ var
             end);
         end));
       Made := C.el('div', 'lv-actions member-link');
-      TKit(Made).add(Shown, Copy, C.el('p', 'hint', T('Give this link to %s. It sets a new password, works once and for a week. Private conversations locked with the old password stay closed.', U['name'])));
+      TKit(Made).add(Shown, Copy, C.el('p', 'hint', T('Give this link to %s. It sets a new password. It works once, within a week. Private conversations locked with the old password stay closed.', U['name'])));
       Old := C.find('.member-link', Holder);
       if Truthy(Old) then TKit(Old).swapFor(Made) else TKit(Acts).putAfter(Made);
     end;
@@ -322,7 +322,7 @@ var
     var
       Reason: JSValue;
     begin
-      Reason := window.prompt(T('Close the account of %s? They are signed out for good; their address, password and profile are wiped, and what they wrote stays. Why? (kept with the account)', U['name']), '');
+      Reason := window.prompt(T('Close the account of %s? They are signed out permanently. Their address, password and profile are deleted, and what they wrote stays. Why are you closing it? (The reason is kept with the account.)', U['name']), '');
       if not Truthy(Reason) or not Truthy(TJSString(Reason).trim) then Exit;
       C.toast(await(JSValue, C.post('/api/admin/member', new(['name', U['name'], 'close', '1', 'reason', TJSString(Reason).trim]))));
       Again;
@@ -335,7 +335,7 @@ var
     if Truthy(U['closed']) then Head.appendChild(C.chip(T('Closed'), 'bad'));
     Holder.appendChild(Head);
     if Truthy(U['joined']) then Joined := DateText(U['joined']) else Joined := '';
-    if Truthy(U['seen']) then Seen := C.ago(U['seen']) else Seen := T('never back');
+    if Truthy(U['seen']) then Seen := C.ago(U['seen']) else Seen := T('has not come back');
     Facts := Items(Items(T('Joined'), Joined), Items(T('Last here'), Seen), Items(T('Messages'), LocaleNumber(U['posts'])));
     if Truthy(U['closed']) then
     begin
@@ -437,7 +437,7 @@ begin
       end)]),
     new(['key', 'seen', 'title', T('Last here'), 'down', True, 'cell', TRowValue(function(U: TJSObject): JSValue
       begin
-        if Truthy(U['seen']) then Result := C.ago(U['seen']) else Result := T('never back');
+        if Truthy(U['seen']) then Result := C.ago(U['seen']) else Result := T('has not come back');
       end)]));
   if Can('view-member-addresses') then
     Columns := Columns.concat(Items(new(['key', 'addresses', 'title', T('Address'), 'nosort', True, 'wide', True, 'cell', TRowValue(@AddressesCell)])));

@@ -1227,7 +1227,7 @@ function LookButton(Ip: JSValue): TJSHTMLElement;
 begin
   Result := C.el('button', '', T('Everything about this address'));
   TJSObject(Result)['type'] := 'button';
-  Result.title := T('Its whole story in the period, the guard''s facts included, under Address');
+  Result.title := T('All its details in the period, with the guard''s facts, under Address');
   Result.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent) begin LookUpAddress(Ip); end));
 end;
 
@@ -1249,7 +1249,7 @@ begin
   else if Kind = 'browser-crawl' then Result := T('a browser that read %s pages', LocaleNumber(N))
   else if Kind = 'agents' then Result := TN(N, '%d browser string', '%d browser strings')
   else if Kind = 'pretender' then Result := T('names %s’s crawler from outside its addresses', X['text'])
-  else if Kind = 'fake' then Result := T('claims to be %s; its DNS says no', X['text'])
+  else if Kind = 'fake' then Result := T('claims to be %s, but its DNS does not confirm it', X['text'])
   else if Kind = 'missing' then Result := TN(N, '%d page that is not here', '%d pages that are not here')
   else if Kind = 'probes' then Result := TN(N, '%d scanner path probed', '%d scanner paths probed')
   else if Kind = 'refused' then Result := TN(N, 'turned away %d time', 'turned away %d times')

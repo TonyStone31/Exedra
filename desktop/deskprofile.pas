@@ -29,6 +29,7 @@ type
     AvatarButton: TButton;
     SaveButton: TButton;
     CancelEditButton: TButton;
+    IgnoreButton: TButton;
     Actions: TPanel;
     StatusLabel: TLabel;
     ButtonPanel1: TButtonPanel;
@@ -39,17 +40,19 @@ type
     procedure CancelEditButtonClick(Sender: TObject);
     procedure SaveButtonClick(Sender: TObject);
     procedure AvatarButtonClick(Sender: TObject);
+    procedure IgnoreButtonClick(Sender: TObject);
     procedure DetailsLinkClick(Sender: TObject; LineIndex: integer; const LinkName: string);
     procedure DetailsResource(Sender: TObject; const URL: string; Destination: TStream; var Handled: boolean);
   private
     MemberName, SignedInName, OriginalBio, OriginalLinks: string;
     Target: TApiTarget;
     Pictures: TPictureCache;
-    Busy: boolean;
+    Busy, Ignored: boolean;
     AvatarGeneration: integer;
     procedure ProfileDone(Job: TApiJob);
     procedure Saved(Job: TApiJob);
     procedure AvatarSaved(Job: TApiJob);
+    procedure IgnoreDone(Job: TApiJob);
     procedure AvatarFetched(const Path: string; Bytes: TBytes; FetchTag: integer);
     procedure PictureFetched(const Path: string; Bytes: TBytes; FetchTag: integer);
     procedure PictureDropped(const Path: string);
@@ -64,6 +67,11 @@ type
   end;
 
   TProfileMessage = procedure(const Wanted: string) of object;
+  { Ignored was turned on or off for Who on their profile. }
+  TProfileIgnored = procedure(const Who: string; Ignored: boolean) of object;
+
+var
+  OnProfileIgnored: TProfileIgnored = nil;
 
 procedure ShowProfile(const Name, MyName: string);
 { Names parallels the list, with empty entries for headings. MyName is
@@ -298,6 +306,12 @@ begin
       ResetEditor;
       EditButton.Visible := (SignedInName <> '') and SameText(MemberName, SignedInName);
       AvatarButton.Visible := EditButton.Visible;
+      Ignored := Who.Get('ignored', False);
+      IgnoreButton.Visible := (SignedInName <> '') and not EditButton.Visible and not Who.Get('closed', False);
+      if Ignored then
+        IgnoreButton.Caption := 'Stop ignoring'
+      else
+        IgnoreButton.Caption := 'Ignore';
       LoadAvatar(Who.Get('avatar', ''));
     finally
       Who.Free;
@@ -412,6 +426,33 @@ begin
     Exit;
   end;
   StatusLabel.Caption := 'Picture changed.';
+  LoadProfile;
+end;
+
+procedure TProfileForm.IgnoreButtonClick(Sender: TObject);
+begin
+  if Busy or not ApiTargetCurrent(Target) then Exit;
+  StatusLabel.Caption := '';
+  SetBusy(True);
+  ApiPostAsync('/api/ignore', ['name', MemberName, 'on', IntToStr(Ord(not Ignored))], @IgnoreDone);
+end;
+
+procedure TProfileForm.IgnoreDone(Job: TApiJob);
+begin
+  if not ApiTargetCurrent(Target) then Exit;
+  SetBusy(False);
+  if Job.Error <> '' then
+  begin
+    if not Job.ErrorHandled then StatusLabel.Caption := Job.Error;
+    Exit;
+  end;
+  Ignored := not Ignored;
+  if Ignored then
+    StatusLabel.Caption := 'Ignored: their messages fold away, and they cannot send you private messages.'
+  else
+    StatusLabel.Caption := 'No longer ignored.';
+  if Assigned(OnProfileIgnored) then
+    OnProfileIgnored(MemberName, Ignored);
   LoadProfile;
 end;
 

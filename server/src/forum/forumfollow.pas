@@ -266,7 +266,7 @@ begin
   Off := Url + '/forum/mail-off/' + Key;
   Result := SendMail(Address, 'Reply in: ' + Title + ' (' + Setting('name', 'Exedra') + ')', 'Hello ' + Member + ','#10#10 + Author +
     ' replied in "' + Title + '":'#10#10 + '  ' + PlainLine(Body, 300) + #10#10 + 'Read it: ' + Url + Link + #10#10 + '--'#10 +
-    'You follow this topic. This is the one mail about it until you have read it.'#10 + 'Stop mail about this topic (no need to sign in):'#10 +
+    'You follow this topic. You will get no more mail about it until you have read it.'#10 + 'Stop mail about this topic (no need to sign in):'#10 +
     Off + #10 + 'Stop all forum mail:'#10 + Off + '/all'#10 + 'or change what you follow on the forum, and the mail on your profile page.'#10,
     'List-Unsubscribe: <' + Off + '>'#13#10 + 'List-Unsubscribe-Post: List-Unsubscribe=One-Click'#13#10);
 end;

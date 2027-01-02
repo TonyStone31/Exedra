@@ -186,7 +186,7 @@ begin
     Exit;
   if not Can(Me, 'upload') then
   begin
-    SendText(AResponse, 403, 'Sending files is not open to you here.');
+    SendText(AResponse, 403, 'You are not allowed to send files here.');
     Exit;
   end;
   if ARequest.Files.Count <> 1 then
@@ -204,7 +204,7 @@ begin
   // for itself in the same space
   if IntValue('SELECT ' + SqlLock(':n', 10), ['files-' + IntToStr(Me.Id)]) <> 1 then
   begin
-    SendText(AResponse, 409, 'Another of your files is still being taken in. Try again.');
+    SendText(AResponse, 409, 'Another of your files is still being processed. Try again in a moment.');
     Exit;
   end;
   try
@@ -222,20 +222,20 @@ var
 begin
   if IntValue('SELECT COALESCE(SUM(size), 0) FROM files WHERE user_id = :u', [Me.Id]) + Upload.Size > SettingInt('user_quota_mb', 500) * MB then
   begin
-    SendText(AResponse, 413, 'Your files are at their limit. Delete some messages with files first.');
+    SendText(AResponse, 413, 'You have used all your file space. Delete some messages that have files first.');
     Exit;
   end;
   // room_icon names a channel whose icon this is (the admin page's Channels).
   RoomIcon := ARequest.ContentFields.Values['room_icon'];
   if (RoomIcon <> '') and not (Assigned(RoomIconSaved) and Can(Me, 'manage-channels')) then
   begin
-    SendText(AResponse, 403, 'Channel icons are for those who run the channels.');
+    SendText(AResponse, 403, 'Only those who manage the channels can change channel icons.');
     Exit;
   end;
   // a channel's icon is an admin change: not from another site's page
   if (RoomIcon <> '') and FromAnotherSite(ARequest) then
   begin
-    SendText(AResponse, 403, 'Press it on this site.');
+    SendText(AResponse, 403, 'Press the button on a page of this site.');
     Exit;
   end;
   Purpose := 'message';

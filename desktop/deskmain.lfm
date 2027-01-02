@@ -14,32 +14,65 @@ object MainForm: TMainForm
   OnDestroy = FormDestroy
   OnShow = FormShow
   Position = poDefault
-  SessionProperties = 'Left;Top;Width;Height;WindowState;RoomList.Width;MemberList.Width;MemberList.Visible;ActPeople.Checked'
+  SessionProperties = 'Left;Top;Width;Height;WindowState;SidePanel.Width;MemberList.Width;MemberList.Visible;ActPeople.Checked'
   OnResize = FormResize
-  object RoomList: TInkListBox
+  object SidePanel: TPanel
     Left = 0
     Height = 680
     Top = 0
-    Width = 240
+    Width = 256
     Align = alLeft
-    BorderStyle = bsNone
-    Constraints.MinWidth = 160
-    EditMode = emNone
-    Images = Icons
-    IntegralHeight = False
-    ItemHeight = 28
+    BevelOuter = bvNone
+    ClientHeight = 680
+    ClientWidth = 256
+    Constraints.MinWidth = 180
     ParentColor = False
     TabOrder = 0
-    OnClick = RoomListClick
-    CopyMenu = False
-    Hint = 'Use the arrow or right-click for channel and conversation actions.'
-    ShowHint = True
-    Borders.Left = 12
-    Borders.Top = 12
-    Borders.Right = 12
+    object SideTabs: TPaintBox
+      Left = 0
+      Height = 40
+      Top = 0
+      Width = 256
+      Align = alTop
+      OnMouseDown = SideTabsMouseDown
+      OnPaint = SideTabsPaint
+    end
+    object JumpEdit: TEdit
+      Left = 8
+      Height = 32
+      Top = 48
+      Width = 240
+      Align = alTop
+      BorderSpacing.Around = 8
+      TabOrder = 0
+      TextHint = 'Jump to...'
+      Hint = 'Channels, conversations and members by name (Ctrl+K)'
+      ParentShowHint = False
+      ShowHint = True
+      OnChange = JumpEditChange
+      OnKeyDown = JumpEditKeyDown
+    end
+    object RoomList: TInkListBox
+      Left = 0
+      Height = 592
+      Top = 88
+      Width = 256
+      Align = alClient
+      BorderStyle = bsNone
+      CopyMenu = False
+      EditMode = emNone
+      HTMLEnabled = False
+      Images = Icons
+      IntegralHeight = False
+      ItemHeight = 28
+      ParentColor = False
+      ShowHint = True
+      TabOrder = 1
+      OnClick = RoomListClick
+    end
   end
   object Splitter1: TSplitter
-    Left = 240
+    Left = 256
     Height = 680
     Top = 0
     Width = 6
@@ -47,6 +80,7 @@ object MainForm: TMainForm
     AutoSnap = False
     MinSize = 160
     ResizeStyle = rsUpdate
+    OnPaint = SplitterPaint
   end
   inline ThreadPane: TThreadFrame
     Left = 640
@@ -57,6 +91,13 @@ object MainForm: TMainForm
     TabOrder = 2
     Visible = False
   end
+  inline FindPane: TFindFrame
+    Left = 640
+    Height = 680
+    Top = 0
+    Width = 360
+    TabOrder = 3
+  end
   object Splitter3: TSplitter
     Left = 634
     Height = 680
@@ -65,6 +106,15 @@ object MainForm: TMainForm
     Align = alRight
     ResizeStyle = rsUpdate
     Visible = False
+    OnPaint = SplitterPaint
+  end
+  inline IrcPane: TIrcFrame
+    Left = 246
+    Height = 680
+    Top = 0
+    Width = 754
+    Align = alClient
+    TabOrder = 4
   end
   object RoomPanel: TPanel
     Left = 246
@@ -76,22 +126,49 @@ object MainForm: TMainForm
     ClientHeight = 680
     ClientWidth = 754
     TabOrder = 1
-    object RoomHeader: TInkLabel
+    object HeadPanel: TPanel
       Left = 12
-      Height = 24
+      Height = 34
       Top = 12
       Width = 730
       Align = alTop
-      OnLinkClick = HeaderLinkClick
+      AutoSize = True
       BorderSpacing.Left = 12
       BorderSpacing.Top = 12
       BorderSpacing.Right = 12
       BorderSpacing.Bottom = 6
-      AutoSize = True
-      Caption = '<b>#room</b> topic'
-      Constraints.MinHeight = 24
-      Images = Icons
-      WordWrap = True
+      BevelOuter = bvNone
+      ClientHeight = 34
+      ClientWidth = 730
+      Constraints.MinHeight = 34
+      TabOrder = 3
+      object RoomHeader: TInkLabel
+        Left = 0
+        Height = 24
+        Top = 0
+        Width = 542
+        Align = alTop
+        AutoSize = True
+        BorderSpacing.Right = 188
+        Caption = '<b>#room</b> topic'
+        Constraints.MinHeight = 24
+        Images = Icons
+        OnLinkClick = HeaderLinkClick
+        WordWrap = True
+      end
+      object SearchEdit: TEdit
+        Left = 550
+        Height = 32
+        Top = 0
+        Width = 180
+        Anchors = [akTop, akRight]
+        Hint = 'Find words in the history here (Ctrl+Shift+F)'
+        ParentShowHint = False
+        ShowHint = True
+        TabOrder = 0
+        TextHint = 'Search'
+        OnKeyDown = SearchEditKeyDown
+      end
     end
     object HeaderRule: TShape
       Left = 12
@@ -122,7 +199,7 @@ object MainForm: TMainForm
       ItemHeight = 28
       ParentColor = True
       TabOrder = 2
-      OnClick = MemberListClick
+      Style = lbOwnerDrawFixed
       Borders.Left = 6
       Borders.Right = 6
     end
@@ -133,6 +210,7 @@ object MainForm: TMainForm
       Width = 6
       Align = alRight
       ResizeStyle = rsUpdate
+      OnPaint = SplitterPaint
     end
     object Messages: TInkMemo
       CodeLineNumbers = True
@@ -149,6 +227,7 @@ object MainForm: TMainForm
       WordWrap = True
       OnLinkClick = MessagesLinkClick
       OnResource = MessagesResource
+      OnResize = MessagesResize
       OnScroll = MessagesScroll
       CopyMenu = False
       PopupMenu = MessageMenu
@@ -192,6 +271,53 @@ object MainForm: TMainForm
       Caption = ''
       Font.Color = clGrayText
       ParentFont = False
+    end
+    object NotePanel: TPanel
+      Left = 12
+      Height = 100
+      Top = 452
+      Width = 730
+      Align = alBottom
+      BorderSpacing.Left = 12
+      BorderSpacing.Right = 12
+      BorderSpacing.Bottom = 8
+      BevelOuter = bvNone
+      ClientHeight = 100
+      ClientWidth = 730
+      TabOrder = 3
+      Visible = False
+      object NoteCloseButton: TButton
+        AnchorSideTop.Control = NotePanel
+        AnchorSideRight.Control = NotePanel
+        AnchorSideRight.Side = asrBottom
+        Left = 650
+        Height = 32
+        Top = 0
+        Width = 80
+        Anchors = [akTop, akRight]
+        Caption = 'Close'
+        Hint = 'Close this answer; the next message closes it too'
+        ShowHint = True
+        TabOrder = 1
+        OnClick = NoteCloseButtonClick
+      end
+      object NoteText: TMemo
+        AnchorSideLeft.Control = NotePanel
+        AnchorSideTop.Control = NotePanel
+        AnchorSideRight.Control = NoteCloseButton
+        AnchorSideBottom.Control = NotePanel
+        AnchorSideBottom.Side = asrBottom
+        Left = 0
+        Height = 100
+        Top = 0
+        Width = 642
+        Anchors = [akTop, akLeft, akRight, akBottom]
+        BorderSpacing.Right = 8
+        Color = clWindow
+        ReadOnly = True
+        ScrollBars = ssAutoVertical
+        TabOrder = 0
+      end
     end
     object ComposerPanel: TPanel
       Left = 12
@@ -276,7 +402,7 @@ object MainForm: TMainForm
           AutoSize = True
           BorderSpacing.Left = 4
           Caption = 'Code'
-          Hint = 'A code block: ``` fences round the selection, or to type into'
+          Hint = 'Add a code block around the selection or at the cursor'
           ShowHint = True
           TabOrder = 1
           OnClick = CodeButtonClick
@@ -352,7 +478,7 @@ object MainForm: TMainForm
     end
     object ActReload: TAction
       Caption = 'Reload'
-      Hint = 'Reload rooms and messages (F5)'
+      Hint = 'Reload channels and messages (F5)'
       ShortCut = 116
       OnExecute = ActReloadExecute
     end
@@ -364,6 +490,25 @@ object MainForm: TMainForm
       ShortCut = 120
       OnExecute = ActPeopleExecute
     end
+    object ActJump: TAction
+      Caption = 'Jump to...'
+      Hint = 'Find a channel, a conversation or a member by name (Ctrl+K)'
+      ShortCut = 16459
+      OnExecute = ActJumpExecute
+    end
+    object ActSite: TAction
+      Caption = 'Channels'
+      Hint = 'The site''s own channels (Ctrl+1)'
+      ShortCut = 16433
+      OnExecute = ActSiteExecute
+    end
+    object ActIrc: TAction
+      Caption = 'My IRC'
+      Hint = 'Your own IRC networks (Ctrl+2)'
+      ShortCut = 16434
+      Visible = False
+      OnExecute = ActIrcExecute
+    end
     object ActFindHere: TAction
       Caption = 'Find in the messages shown'
       Hint = 'Find words in what is on screen (Ctrl+F)'
@@ -372,7 +517,7 @@ object MainForm: TMainForm
     end
     object ActFind: TAction
       Caption = 'Search the channel''s history...'
-      Hint = 'Ask the server for every message in this channel with these words (Ctrl+Shift+F)'
+      Hint = 'Search every message in this channel (Ctrl+Shift+F)'
       ShortCut = 24646
       OnExecute = ActFindExecute
     end
@@ -384,12 +529,12 @@ object MainForm: TMainForm
     end
     object ActPins: TAction
       Caption = 'Pinned messages'
-      Hint = 'What the channel keeps pinned'
+      Hint = 'Show the messages pinned in this channel'
       OnExecute = ActPinsExecute
     end
     object ActSettings: TAction
       Caption = 'Settings...'
-      Hint = 'Mail about missed messages, and when to show as away'
+      Hint = 'Away status, email, notifications and your account'
       OnExecute = ActSettingsExecute
     end
     object ActAbout: TAction
@@ -464,6 +609,18 @@ object MainForm: TMainForm
     end
     object ViewMenu: TMenuItem
       Caption = '&View'
+      object JumpItem: TMenuItem
+        Action = ActJump
+      end
+      object SiteItem: TMenuItem
+        Action = ActSite
+      end
+      object IrcItem: TMenuItem
+        Action = ActIrc
+      end
+      object ViewSeparator: TMenuItem
+        Caption = '-'
+      end
       object PeopleItem: TMenuItem
         Action = ActPeople
         AutoCheck = True
@@ -520,6 +677,9 @@ object MainForm: TMainForm
     Top = 160
     object ReactItem: TMenuItem
       Caption = 'React'
+    end
+    object ReactedItem: TMenuItem
+      Caption = 'Who reacted'
     end
     object ThreadItem: TMenuItem
       Caption = 'Reply in thread'
@@ -587,7 +747,8 @@ object MainForm: TMainForm
     end
   end
   object OpenDialog1: TOpenDialog
-    Title = 'Send a file'
+    Title = 'Send files'
+    Options = [ofAllowMultiSelect, ofFileMustExist, ofEnableSizing, ofViewDetail]
     Left = 392
     Top = 160
   end

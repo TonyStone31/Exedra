@@ -56,7 +56,7 @@ var
     B := C.el('button', 'room');
     TJSObject(B)['type'] := 'button';
     B.appendChild(C.el('span', 'name', Either(Either(Caption, new(['Members', T('Members'), 'Permissions', T('Permissions'), 'Settings', T('Settings'),
-      'Look', T('Look'), 'Channels', T('Channels'), 'Private', T('Private'), 'Reports', T('Reports'), 'Blocked', T('Blocked')])[string(Title)]), Title)));
+      'Look', T('Appearance'), 'Channels', T('Channels'), 'Private', T('Private'), 'Reports', T('Reports'), 'Blocked', T('Blocked')])[string(Title)]), Title)));
     // how many things wait there, when the tab knows
     Badge := C.el('span', 'badge mention');
     Badge.hidden := True;

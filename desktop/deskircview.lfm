@@ -1,0 +1,287 @@
+object IrcFrame: TIrcFrame
+  Left = 0
+  Height = 680
+  Top = 0
+  Width = 754
+  ClientHeight = 680
+  ClientWidth = 754
+  Color = clBtnFace
+  ParentColor = False
+  TabOrder = 0
+  Visible = False
+  OnResize = FrameResize
+  object HeadPanel: TPanel
+    Left = 12
+    Height = 40
+    Top = 12
+    Width = 730
+    Align = alTop
+    AutoSize = True
+    BorderSpacing.Left = 12
+    BorderSpacing.Top = 12
+    BorderSpacing.Right = 12
+    BorderSpacing.Bottom = 6
+    BevelOuter = bvNone
+    ClientHeight = 40
+    ClientWidth = 730
+    Constraints.MinHeight = 34
+    TabOrder = 0
+    object Header: TInkLabel
+      Left = 0
+      Height = 24
+      Top = 0
+      Width = 542
+      Align = alTop
+      AutoSize = True
+      BorderSpacing.Right = 188
+      Caption = '<b>#channel</b>'
+      Constraints.MinHeight = 24
+      OnLinkClick = HeaderLinkClick
+      WordWrap = True
+    end
+    object SearchEdit: TEdit
+      Left = 550
+      Height = 32
+      Top = 0
+      Width = 180
+      Anchors = [akTop, akRight]
+      Hint = 'Find words in this window (Ctrl+Shift+F)'
+      ParentShowHint = False
+      ShowHint = True
+      TabOrder = 0
+      TextHint = 'Search'
+      OnKeyDown = SearchEditKeyDown
+    end
+  end
+  object HeaderRule: TShape
+    Left = 12
+    Height = 1
+    Top = 58
+    Width = 730
+    Align = alTop
+    BorderSpacing.Left = 12
+    BorderSpacing.Right = 12
+    BorderSpacing.Bottom = 8
+    Brush.Color = clGrayText
+    Pen.Color = clGrayText
+  end
+  object ComposerPanel: TPanel
+    Left = 12
+    Height = 64
+    Top = 604
+    Width = 730
+    Align = alBottom
+    BorderSpacing.Left = 12
+    BorderSpacing.Right = 12
+    BorderSpacing.Bottom = 12
+    BevelOuter = bvNone
+    ClientHeight = 64
+    ClientWidth = 730
+    TabOrder = 2
+    object SendButton: TButton
+      Left = 654
+      Height = 64
+      Top = 0
+      Width = 76
+      Align = alRight
+      BorderSpacing.Left = 8
+      Caption = 'Send'
+      Hint = 'Send (Enter); Shift+Enter starts a new line'
+      ParentShowHint = False
+      ShowHint = True
+      TabOrder = 1
+      OnClick = SendButtonClick
+    end
+    object Composer: TMemo
+      Left = 0
+      Height = 64
+      Top = 0
+      Width = 646
+      Align = alClient
+      Color = clWindow
+      ScrollBars = ssAutoVertical
+      TabOrder = 0
+      WantReturns = False
+      OnChange = ComposerChange
+      OnKeyDown = ComposerKeyDown
+      WantTabs = True
+    end
+  end
+  object HintPanel: TPanel
+    Left = 12
+    Height = 32
+    Top = 564
+    Width = 730
+    Align = alBottom
+    BorderSpacing.Left = 12
+    BorderSpacing.Right = 12
+    BorderSpacing.Bottom = 8
+    BevelOuter = bvNone
+    ClientHeight = 32
+    ClientWidth = 730
+    TabOrder = 3
+    Visible = False
+    object HintLabel: TLabel
+      Left = 0
+      Height = 32
+      Top = 0
+      Width = 520
+      Align = alClient
+      AutoSize = False
+      EllipsisPosition = epEndEllipsis
+      Layout = tlCenter
+      ShowAccelChar = False
+    end
+    object HintButton: TButton
+      Left = 528
+      Height = 32
+      Top = 0
+      Width = 110
+      Align = alRight
+      AutoSize = True
+      BorderSpacing.Left = 8
+      TabOrder = 0
+      OnClick = HintButtonClick
+    end
+    object LaterButton: TButton
+      Left = 646
+      Height = 32
+      Top = 0
+      Width = 84
+      Align = alRight
+      AutoSize = True
+      BorderSpacing.Left = 8
+      Caption = 'Not now'
+      TabOrder = 1
+      OnClick = LaterButtonClick
+    end
+  end
+  inline FindPane: TFindFrame
+    Left = 394
+    Height = 500
+    Top = 67
+    Width = 360
+    TabOrder = 4
+  end
+  object People: TInkListBox
+    Left = 562
+    Height = 489
+    Top = 67
+    Width = 180
+    Align = alRight
+    BorderSpacing.Right = 12
+    BorderSpacing.Bottom = 8
+    BorderStyle = bsNone
+    EditMode = emNone
+    IntegralHeight = False
+    ItemHeight = 26
+    ParentColor = True
+    TabOrder = 5
+    Style = lbOwnerDrawFixed
+    OnContextPopup = PeopleContextPopup
+    Borders.Left = 6
+    Borders.Right = 6
+    CopyMenu = False
+  end
+  object PeopleSplitter: TSplitter
+    Left = 556
+    Height = 489
+    Top = 67
+    Width = 6
+    Align = alRight
+    ResizeStyle = rsUpdate
+    OnPaint = SplitterPaint
+  end
+  object Lines: TInkMemo
+    Left = 12
+    Height = 489
+    Top = 67
+    Width = 538
+    Align = alClient
+    BorderSpacing.Left = 12
+    BorderSpacing.Right = 12
+    BorderSpacing.Bottom = 8
+    Color = clWindow
+    TabOrder = 1
+    WordWrap = True
+    OnLinkClick = LinesLinkClick
+    OnScroll = LinesScroll
+    OnResize = LinesResize
+    OnKeyDown = LinesKeyDown
+    CopyMenu = False
+    PopupMenu = LineMenu
+    Borders.Left = 10
+    Borders.Right = 10
+    StyleSheet.Strings = (
+      '.l { display: flex; gap: 8px; margin: 1px 0 }'
+      '.t { flex: 0 0 38px; font-size: smaller }'
+      '.w { flex: 0 0 120px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }'
+      '.s { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap }'
+      '.in .s { padding-left: 14px }'
+      '.nick { font-weight: bold; text-decoration: none }'
+      '.fold { text-decoration: none }'
+      '.dot { font-size: x-small }'
+      '.day, .new { display: flex; align-items: center; gap: 10px; color: gray; font-size: smaller; margin: 10px 0 4px }'
+      '.day::before, .day::after, .new::before, .new::after { content: ""; flex: 1; border-top: 1px solid gray }'
+      '.new { color: #c0392b; font-weight: bold }'
+      '.empty { text-align: center; margin: 48px 24px }'
+      '.error .s { color: #c0392b }'
+    )
+  end
+  object DownButton: TButton
+    Left = 200
+    Height = 30
+    Top = 520
+    Width = 160
+    AutoSize = True
+    Caption = 'To the newest'
+    TabOrder = 6
+    Visible = False
+    OnClick = DownButtonClick
+  end
+  object NoticeToast: TToast
+    Left = 40
+    Top = 160
+  end
+  object WindowMenu: TPopupMenu
+    Left = 40
+    Top = 220
+  end
+  object PersonMenu: TPopupMenu
+    Left = 140
+    Top = 220
+  end
+  object LineMenu: TPopupMenu
+    OnPopup = LineMenuPopup
+    Left = 240
+    Top = 220
+  end
+  object ReadTimer: TTimer
+    Enabled = False
+    Interval = 400
+    OnTimer = ReadTimerTimer
+    Left = 340
+    Top = 220
+  end
+  object PeopleTimer: TTimer
+    Enabled = False
+    Interval = 2500
+    OnTimer = PeopleTimerTimer
+    Left = 440
+    Top = 220
+  end
+  object ListTimer: TTimer
+    Enabled = False
+    Interval = 200
+    OnTimer = ListTimerTimer
+    Left = 40
+    Top = 290
+  end
+  object DrawTimer: TTimer
+    Enabled = False
+    Interval = 40
+    OnTimer = DrawTimerTimer
+    Left = 140
+    Top = 290
+  end
+end

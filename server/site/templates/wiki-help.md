@@ -125,8 +125,8 @@ underscores for spaces.
 
 ### Code
 
-Put code between lines of three backticks and name its language, and it
-is colored:
+Put code between lines of three backticks and name its language. The code is
+then shown in color:
 
 ````markdown
 ```pascal
@@ -175,9 +175,9 @@ formatting: `[[brackets]]` in code stay as they are.
 |------|------------|
 | TButton | a push button |
 
-A table cell can say how well a thing works with an emoji: the site
-draws its own picture for the emoji below, so a table reads the same on
-every computer.
+In a table, an emoji can show how well something works. The site draws its
+own picture for the emoji below, so a table looks the same on every
+computer.
 
 ```markdown
 | Feature | Linux | Windows | macOS | Haiku |
@@ -222,7 +222,7 @@ Other emoji work too. They show as the reader's computer draws them.
   the cell.
 - Markdown links work too: `[words](/wiki/Getting_Started)`.
 
-Two more kinds work:
+Two more kinds of link work:
 
 - `[[https://example.com some words]]` links to another site. Write
   `[some words](https://example.com)` for new links.
@@ -247,7 +247,7 @@ The parts after the name, each after a `|`:
 | `frameless` | no frame |
 | `left`, `right`, `center`, `none` | where it sits |
 | `300px`, `x200px`, `300x200px` | its width, its height, or both |
-| `alt=words` | what a reader who cannot see it is told |
+| `alt=words` | a description for readers who cannot see the picture |
 | `link=Page or address` | where clicking it goes |
 | anything else | the caption, as plain text |
 

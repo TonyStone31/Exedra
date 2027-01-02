@@ -11,7 +11,7 @@ object ProfileForm: TProfileForm
   KeyPreview = True
   OnKeyDown = FormKeyDown
   OnShow = FormShow
-  Position = poOwnerFormCenter
+  Position = poMainFormCenter
   object Body: TScrollBox
     Left = 0
     Top = 0
@@ -173,6 +173,18 @@ object ProfileForm: TProfileForm
           Caption = 'Cancel edit'
           OnClick = CancelEditButtonClick
           TabOrder = 2
+          Visible = False
+        end
+        object IgnoreButton: TButton
+          Left = 0
+          Height = 32
+          Top = 0
+          Width = 136
+          Caption = 'Ignore'
+          Hint = 'Their messages fold away, and they cannot send you private messages'
+          ShowHint = True
+          OnClick = IgnoreButtonClick
+          TabOrder = 4
           Visible = False
         end
         object AvatarButton: TButton

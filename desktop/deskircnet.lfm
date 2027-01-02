@@ -1,0 +1,207 @@
+object IrcNetForm: TIrcNetForm
+  Left = 10
+  Height = 480
+  Top = 10
+  Width = 420
+  AutoSize = True
+  BorderIcons = [biSystemMenu]
+  BorderStyle = bsDialog
+  Caption = 'Add a network'
+  ClientHeight = 480
+  ClientWidth = 420
+  Position = poMainFormCenter
+  object Body: TPanel
+    Left = 12
+    Height = 400
+    Top = 12
+    Width = 396
+    Align = alTop
+    AutoSize = True
+    BorderSpacing.Around = 12
+    BevelOuter = bvNone
+    ChildSizing.EnlargeHorizontal = crsScaleChilds
+    ChildSizing.ShrinkHorizontal = crsScaleChilds
+    ChildSizing.VerticalSpacing = 4
+    ChildSizing.Layout = cclLeftToRightThenTopToBottom
+    ChildSizing.ControlsPerLine = 1
+    Constraints.MinWidth = 396
+    TabOrder = 0
+    object ChoiceLabel: TLabel
+      Left = 0
+      Height = 17
+      Top = 0
+      Width = 396
+      Caption = 'Network'
+      ShowAccelChar = False
+      WordWrap = True
+    end
+    object Choice: TComboBox
+      Left = 0
+      Height = 32
+      Top = 0
+      Width = 396
+      BorderSpacing.Bottom = 10
+      Style = csDropDownList
+      TabOrder = 0
+      OnChange = ChoiceChange
+    end
+    object HostLabel: TLabel
+      Left = 0
+      Height = 17
+      Top = 0
+      Width = 396
+      Caption = 'Its address'
+      ShowAccelChar = False
+      WordWrap = True
+    end
+    object HostEdit: TEdit
+      Left = 0
+      Height = 32
+      Top = 0
+      Width = 396
+      BorderSpacing.Bottom = 10
+      MaxLength = 200
+      TabOrder = 1
+      TextHint = 'irc.example.org'
+    end
+    object PortLabel: TLabel
+      Left = 0
+      Height = 17
+      Top = 0
+      Width = 396
+      Caption = 'Port (the connection is always encrypted, usually on 6697)'
+      ShowAccelChar = False
+      WordWrap = True
+    end
+    object PortEdit: TEdit
+      Left = 0
+      Height = 32
+      Top = 0
+      Width = 396
+      BorderSpacing.Bottom = 10
+      MaxLength = 5
+      TabOrder = 2
+      TextHint = '6697'
+    end
+    object NameLabel: TLabel
+      Left = 0
+      Height = 17
+      Top = 0
+      Width = 396
+      Caption = 'What to call it'
+      ShowAccelChar = False
+      WordWrap = True
+    end
+    object NameEdit: TEdit
+      Left = 0
+      Height = 32
+      Top = 0
+      Width = 396
+      BorderSpacing.Bottom = 10
+      MaxLength = 60
+      TabOrder = 3
+      TextHint = 'such as My network'
+    end
+    object NickLabel: TLabel
+      Left = 0
+      Height = 17
+      Top = 0
+      Width = 396
+      Caption = 'Nick, the name others see'
+      ShowAccelChar = False
+      WordWrap = True
+    end
+    object NickEdit: TEdit
+      Left = 0
+      Height = 32
+      Top = 0
+      Width = 396
+      BorderSpacing.Bottom = 10
+      MaxLength = 60
+      TabOrder = 4
+    end
+    object AltLabel: TLabel
+      Left = 0
+      Height = 17
+      Top = 0
+      Width = 396
+      Caption = 'Fallback nick, used while the first is taken'
+      ShowAccelChar = False
+      WordWrap = True
+    end
+    object AltEdit: TEdit
+      Left = 0
+      Height = 32
+      Top = 0
+      Width = 396
+      BorderSpacing.Bottom = 10
+      MaxLength = 60
+      TabOrder = 5
+      TextHint = 'none'
+    end
+    object RealLabel: TLabel
+      Left = 0
+      Height = 17
+      Top = 0
+      Width = 396
+      Caption = 'Real name, which everyone on the network can see'
+      ShowAccelChar = False
+      WordWrap = True
+    end
+    object RealEdit: TEdit
+      Left = 0
+      Height = 32
+      Top = 0
+      Width = 396
+      BorderSpacing.Bottom = 10
+      MaxLength = 60
+      TabOrder = 6
+      TextHint = 'none'
+    end
+    object Note: TLabel
+      Left = 0
+      Height = 17
+      Top = 0
+      Width = 396
+      Caption = 'Your IRC password is not asked for and not stored. You log in by writing to NickServ, and can then have the site do it for you with a certificate.'
+      ShowAccelChar = False
+      WordWrap = True
+    end
+    object Wrong: TLabel
+      Left = 0
+      Height = 17
+      Top = 0
+      Width = 396
+      Caption = ''
+      ShowAccelChar = False
+      WordWrap = True
+      Font.Color = clRed
+      ParentFont = False
+      Visible = False
+    end
+  end
+  object Buttons: TButtonPanel
+    Left = 12
+    Height = 36
+    Top = 430
+    Width = 396
+    Align = alTop
+    BorderSpacing.Left = 12
+    BorderSpacing.Right = 12
+    BorderSpacing.Bottom = 12
+    OKButton.Name = 'OKButton'
+    OKButton.Caption = 'Connect'
+    OKButton.DefaultCaption = False
+    OKButton.OnClick = SendClick
+    HelpButton.Name = 'HelpButton'
+    HelpButton.DefaultCaption = True
+    CloseButton.Name = 'CloseButton'
+    CloseButton.DefaultCaption = True
+    CancelButton.Name = 'CancelButton'
+    CancelButton.DefaultCaption = True
+    TabOrder = 1
+    ShowButtons = [pbOK, pbCancel]
+    ShowBevel = False
+    ShowGlyphs = []
+  end
+end

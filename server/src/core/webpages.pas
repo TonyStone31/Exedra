@@ -257,12 +257,23 @@ begin
     Result := Format('/static/icon-%d.png', [Size]);
 end;
 
-{ What the brand link shows: the logo, the name, or both. }
+{ What the brand link shows: the logo, the name, or both.  The logo is for a
+  dark ground; with one for the light theme beside it the page shows the one
+  that fits (site.css), else the only one, on a dark ground of its own. }
 function Brand: string;
+
+  function Logo(const Name, Theme: string): string;
+  begin
+    Result := '<img class="brandlogo ' + Theme + '" src="' + LookUrl(Name) + '" alt="' + E(Setting('name', 'Exedra')) + '">';
+  end;
+
 begin
   Result := '';
   if LookUrl('logo.png') <> '' then
-    Result := '<img class="brandlogo" src="' + LookUrl('logo.png') + '" alt="' + E(Setting('name', 'Exedra')) + '">';
+    if LookUrl('logo-light.png') <> '' then
+      Result := Logo('logo.png', 'for-dark') + Logo('logo-light.png', 'for-light')
+    else
+      Result := Logo('logo.png', 'for-both');
   if (Result = '') or (Setting('show_name', '1') = '1') then
     Result := Result + '<span>' + E(Setting('name', 'Exedra')) + '</span>';
 end;
@@ -709,7 +720,7 @@ begin
   end;
 end;
 
-{ POST /api/admin/look  what (icon or logo), and a picture, or remove=1.
+{ POST /api/admin/look  what (icon, logo or logo-light), and a picture, or remove=1.
   The icon is made in every size browsers and phones ask for; the logo is
   kept 96 pixels high, for the header. }
 procedure SaveLook(ARequest: TRequest; AResponse: TResponse);
@@ -725,15 +736,15 @@ begin
   if not NeedPermission(ARequest, AResponse, 'manage-settings', Me) then
     Exit;
   What := ARequest.ContentFields.Values['what'];
-  if (What <> 'icon') and (What <> 'logo') then
+  if (What <> 'icon') and (What <> 'logo') and (What <> 'logo-light') then
   begin
     SendText(AResponse, 400, Say('Upload an icon or a logo.'));
     Exit;
   end;
   if ARequest.ContentFields.Values['remove'] = '1' then
   begin
-    if What = 'logo' then
-      DeleteFile(LookDir + 'logo.png')
+    if What <> 'icon' then
+      DeleteFile(LookDir + What + '.png')
     else
       for Size in IconSizes do
         DeleteFile(LookDir + Format('icon-%d.png', [Size]));
@@ -767,7 +778,7 @@ begin
     begin
       if (Picture.Width <> Picture.Height) or (Picture.Width < 192) then
       begin
-        SendText(AResponse, 400, Say('The icon has to be square, 512 by 512 pixels or more is best.'));
+        SendText(AResponse, 400, Say('The icon has to be square. A size of 512 by 512 pixels or more is best.'));
         Exit;
       end;
       for Size in IconSizes do
@@ -787,7 +798,7 @@ begin
         W := 800;
       Small := Scaled(Picture, W, 96);
       try
-        SavePng(Small, LookDir + 'logo.png');
+        SavePng(Small, LookDir + What + '.png');
       finally
         Small.Free;
       end;
@@ -815,9 +826,9 @@ begin
     Buttons := '<p class="or">' + E(Say('or sign in with')) + '</p><div class="ssorow">' + Buttons + '</div>';
   case ARequest.QueryFields.Values['failed'] of
     '': Failed := '';
-    'closed': Failed := '<p class="notice">' + E(Say('New accounts are closed here for now.')) + '</p>';
+    'closed': Failed := '<p class="notice">' + E(Say('You cannot make a new account here for now.')) + '</p>';
     else
-      Failed := '<p class="notice">' + E(Say('That sign-in did not go through.') + ' ' + Say('Try again.')) + '</p>';
+      Failed := '<p class="notice">' + E(Say('The sign-in did not succeed.') + ' ' + Say('Try again.')) + '</p>';
   end;
   SendPage(AResponse, FillTemplate('signin', ['title', E(Say('Sign in or join')), 'sso', Buttons, 'failed', Failed, 'note', Note]));
 end;
@@ -833,7 +844,7 @@ begin
   Name := PasswordLinkName(ARequest.RouteParams['token']);
   if Name = '' then
   begin
-    SendText(AResponse, 410, Say('That link has run out or was used already.') + ' ' + Say('Ask for a new one.'));
+    SendText(AResponse, 410, Say('That link has expired or was already used.') + ' ' + Say('Ask for a new one.'));
   end
   else
     SendPage(AResponse, FillTemplate('password', ['title', E(Say('Set your password')), 'name', E(Name), 'token', E(ARequest.RouteParams['token']),

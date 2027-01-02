@@ -41,6 +41,12 @@ procedure AnswerIn(NetworkId, BufferId: integer);
 procedure WantNick(NetworkId: integer; const Nick: string);
 procedure SetAway(NetworkId: integer; const Words: string);
 procedure IgnoresChanged(NetworkId: integer);
+{ Asks the network where Nick comes from and then sets Mode (+b, -b, +q or
+  -q) for that address, and with Kick puts them out.  False when the network
+  is not connected. }
+function SetByHost(NetworkId: integer; const Chan, Nick, Mode, Why: string; Kick: boolean): boolean;
+{ The network lets a channel's operators silence one person (+q). }
+function KnowsQuiet(NetworkId: integer): boolean;
 { The member closed the channel's window: what comes from it is dropped. }
 procedure ForgetChannel(NetworkId: integer; const Name: string);
 
@@ -59,7 +65,7 @@ var
 implementation
 
 uses
-  Math, httpdefs, sockets, ssockets, sslbase,
+  Math, DateUtils, Variants, httpdefs, sockets, ssockets, sslbase,
   SiteDb, SiteSql, SiteUsers, SiteRoles, SiteParts, SiteBell, SiteGuard, SiteFetch, SiteNotices, SiteTls, ChatBridge, MyIrcWords;
 
 const
@@ -68,6 +74,8 @@ const
   Burst = 5;               // lines sent at once; then one every two seconds
   LongestWait = 600;       // seconds between tries when a network is away
   MostNames = 5000;        // people kept of one channel
+  MostAway = 20000;        // names of people away kept of one network
+  MostAsked = 1500;        // people in a channel whose being away is asked for
   MostQueries = 100;       // conversations others can open with one member
   MostOpening = 8;         // connections being opened at a time
   MostAtOnce = 5000;       // lines of one network kept in one go
@@ -89,6 +97,7 @@ type
     Name, Problem: string;
     BufferId: integer;
     Joined, NeedsLogin, Gathering, Changed: boolean;
+    AwayAsked: boolean;    // who of them is away was asked since the member came
     Told: QWord;           // when the pages were told who is there
     People: TStringList;   // by folded name
     constructor Create;
@@ -105,6 +114,12 @@ type
 
   TKepts = array of TKept;
 
+  { What to do once the network has said where Nick comes from }
+  THostAsk = record
+    Chan, Nick, Mode, Why: string;
+    Kick: boolean;
+  end;
+
   TLink = class
     Id, UserId, Port: integer;
     Host, Nick, Alt, RealName, Name: string;
@@ -119,14 +134,21 @@ type
     Ignored: TStringList;
     Outgoing: TStringList;
     Tokens, Allowed: double;
-    GoneAt, AllowedAt, Refilled, Heard, Asked, RetryAt, OpenedAt, NickAt, AwayAt, VersionAt, PingAt, AnswerUntil: QWord;
+    GoneAt, AllowedAt, Refilled, Heard, Asked, RetryAt, OpenedAt, NickAt, AwayAt, HereAt, VersionAt, PingAt, AnswerUntil: QWord;
     Partial, Errors, Scanned, Fails, ServerBuffer, AnswerBuffer: integer;
     Want: string;          // the nick wanted on this connection
     AwayWords: string;     // typed by the member
     AutoAway: boolean;
     Listed: TStringList;   // channels of /list while they come in
+    AwayNicks: TStringList;  // folded names of those who are away
+    WhoOf: string;         // the channel, folded, asked about with WHO just now
+    WhoAt: QWord;
+    HostAsks: array of THostAsk;
+    HasQuiet: boolean;
     constructor Create(AId: integer);
     destructor Destroy; override;
+    procedure NowAway(const Who: string; IsAway: boolean);
+    procedure AskAway;
     function SameAs(Other: TLink): boolean;
     procedure Raw(const Line: string);
     procedure Queue(const Line: string; First: boolean = False);
@@ -134,7 +156,7 @@ type
     function Channel(const AName: string; Make: boolean = False): TChannel;
     procedure Keep(BufferId: integer; const Kind, ANick, Text: string; Own: boolean = False; Mention: boolean = False; At: int64 = 0);
     procedure Info(const Text: string; const Kind: string = 'info');
-    procedure Answer(const Text: string; const Kind: string = 'info');
+    procedure Answer(const Text: string; const Kind: string = 'info'; const About: string = '');
     procedure Stand(const AState, AWords: string);
     procedure Handle(const Line: string);
     procedure Message(const Verb, Who, Target, Text: string; At: int64);
@@ -142,6 +164,8 @@ type
     procedure Coming(const Who, AChannel: string);
     procedure Leaving(const Who, Kind, AChannel, Text: string);
     procedure Renamed(const Who, NewNick: string);
+    function GotHosts(const List: string): boolean;
+    procedure TellUnsent;
     procedure Welcome;
     procedure JoinWanted;
     procedure Refused(const AChannel, Text, Code: string);
@@ -294,7 +318,8 @@ begin
   Exec('INSERT INTO irc_lines (buffer_id, at_unix, kind, nick, body, self, mention) VALUES (:b, :t, :k, :n, :x, :s, :m)',
     [L.BufferId, L.At, L.Kind, L.Nick, L.Text, Ord(L.Self), Ord(L.Mention)]);
   L.Id := LastId;
-  Counted := Ord(Counts(L.Kind) and not L.Self);
+  // being put out or invited counts too: those are marked as a mention
+  Counted := Ord((Counts(L.Kind) or L.Mention) and not L.Self);
   Exec('UPDATE irc_buffers SET last_id = :l, unread = unread + :u, mentions = mentions + :m WHERE id = :b',
     [L.Id, Counted, Ord(L.Mention and (Counted = 1)), L.BufferId]);
 end;
@@ -314,10 +339,15 @@ begin
   finally
     Free;
   end;
-  if Kind = 'query' then
+  if L.Kind = 'kick' then
+    ReplaceNotice(L.UserId, 'irc', 'irc-' + IntToStr(L.BufferId), NoticeCut(L.Nick + ' removed you from ' + Window + ' on IRC', 200),
+      '/my-irc?b=' + IntToStr(L.BufferId))
+  else if Kind = 'server' then
+    ReplaceNotice(L.UserId, 'irc', 'irc-' + IntToStr(L.BufferId), NoticeCut(L.Nick + ' ' + L.Text, 200), '/my-irc?b=' + IntToStr(L.BufferId))
+  else if Kind = 'query' then
     ReplaceNotice(L.UserId, 'irc', 'irc-' + IntToStr(L.BufferId), NoticeCut(L.Nick + ' wrote to you on IRC', 200), '/my-irc?b=' + IntToStr(L.BufferId))
   else
-    ReplaceNotice(L.UserId, 'irc', 'irc-' + IntToStr(L.BufferId), NoticeCut(L.Nick + ' named you in ' + Window + ' on IRC', 200),
+    ReplaceNotice(L.UserId, 'irc', 'irc-' + IntToStr(L.BufferId), NoticeCut(L.Nick + ' mentioned you in ' + Window + ' on IRC', 200),
       '/my-irc?b=' + IntToStr(L.BufferId));
 end;
 
@@ -514,6 +544,9 @@ begin
   Ignored := TStringList.Create;
   Outgoing := TStringList.Create;
   Listed := TStringList.Create;
+  AwayNicks := TStringList.Create;
+  AwayNicks.CaseSensitive := True;
+  AwayNicks.Sorted := True;
   State := 'queued';
   Allowed := MostAtOnce;
   AllowedAt := GetTickCount64;
@@ -526,6 +559,7 @@ begin
   Ignored.Free;
   Outgoing.Free;
   Listed.Free;
+  AwayNicks.Free;
   inherited Destroy;
 end;
 
@@ -641,12 +675,12 @@ begin
 end;
 
 { Where the member asked, for half a minute after asking }
-procedure TLink.Answer(const Text: string; const Kind: string);
+procedure TLink.Answer(const Text: string; const Kind: string; const About: string);
 begin
   if (AnswerBuffer > 0) and (GetTickCount64 < AnswerUntil) then
-    Keep(AnswerBuffer, Kind, '', Text)
+    Keep(AnswerBuffer, Kind, About, Text)
   else
-    Info(Text, Kind);
+    Keep(ServerBuffer, Kind, About, Text);
 end;
 
 procedure TLink.Stand(const AState, AWords: string);
@@ -679,7 +713,11 @@ begin
     C.People.Clear;
     C.Gathering := False;
   end;
+  TellUnsent;
   Outgoing.Clear;
+  HostAsks := nil;
+  AwayNicks.Clear;
+  WhoOf := '';
   Buffer := '';
   Account := '';
   if Registered then
@@ -701,6 +739,85 @@ begin
     Wait := 1800;
   RetryAt := GetTickCount64 + QWord(Wait) * 1000;
   Stand('waiting', Why);
+end;
+
+{ Words still waiting for their turn when the connection ends are in the
+  window already, as if they had been sent: says there that they were not }
+procedure TLink.TellUnsent;
+var
+  Line, Target: string;
+  Told: TStringList;
+  I, B: integer;
+begin
+  Told := TStringList.Create;
+  try
+    for Line in Outgoing do
+      if Line.StartsWith('PRIVMSG ') or Line.StartsWith('NOTICE ') then
+      begin
+        Target := FoldName(Line.Split([' '])[1]);
+        I := Told.IndexOf(Target);
+        if I < 0 then
+          I := Told.AddObject(Target, nil);
+        Told.Objects[I] := TObject(PtrInt(Told.Objects[I]) + 1);
+      end;
+    for I := 0 to Told.Count - 1 do
+    begin
+      B := IntValue('SELECT id FROM irc_buffers WHERE network_id = :n AND fold = :f', [Id, Told[I]]);
+      if B > 0 then
+        if PtrInt(Told.Objects[I]) = 1 then
+          Keep(B, 'error', '', 'The connection ended before your last line was sent.')
+        else
+          Keep(B, 'error', '', Format('The connection ended before your last %d lines were sent.', [PtrInt(Told.Objects[I])]));
+    end;
+  finally
+    Told.Free;
+  end;
+end;
+
+{ The answer to SetByHost, in the order asked: nick=+user@host for them and
+  for the member.  False when it answers something else. }
+function TLink.GotHosts(const List: string): boolean;
+var
+  Entry, Who, From, Theirs, Mine, Mask: string;
+  A: THostAsk;
+begin
+  Theirs := '';
+  Mine := '';
+  if Length(HostAsks) = 0 then
+    Exit(False);
+  A := HostAsks[0];
+  for Entry in List.Split([' '], TStringSplitOptions.ExcludeEmpty) do
+  begin
+    Who := FoldName(Copy(Entry, 1, Pos('=', Entry) - 1).TrimRight(['*']));
+    From := Copy(Entry, Pos('=', Entry) + 2, MaxInt);
+    if Pos('@', From) = 0 then
+      Continue;
+    if Who = FoldName(A.Nick) then
+      Theirs := From;
+    if Who = FoldName(Me) then
+      Mine := From;
+  end;
+  if Mine = '' then
+    Exit(False);
+  Delete(HostAsks, 0, 1);
+  Result := True;
+  Mask := A.Nick + '!*@*';
+  if Theirs <> '' then
+  begin
+    Mask := '*!*@' + Copy(Theirs, Pos('@', Theirs) + 1, MaxInt);
+    // everyone here comes from this server's address: only the one meant
+    if Copy(Theirs, Pos('@', Theirs), MaxInt) = Copy(Mine, Pos('@', Mine), MaxInt) then
+      Mask := '*!' + Theirs;
+    // it may have been set for the nick alone
+    if A.Mode[1] = '-' then
+      Mask := Mask + ' ' + A.Nick + '!*@*';
+  end;
+  if Pos(' ', Mask) > 0 then
+    Queue('MODE ' + A.Chan + ' ' + A.Mode + A.Mode[2] + ' ' + Mask)
+  else
+    Queue('MODE ' + A.Chan + ' ' + A.Mode + ' ' + Mask);
+  if A.Kick then
+    Queue('KICK ' + A.Chan + ' ' + A.Nick + ' :' + A.Why);
 end;
 
 { The wanted nick is someone else's just now }
@@ -791,6 +908,7 @@ begin
   Want := Nick;
   NickAt := GetTickCount64;
   AutoAway := False;
+  HereAt := GetTickCount64;
   Info('Connected as ' + Me + '.');
   HostAnswered(Host);
   if NoLogin then
@@ -850,6 +968,7 @@ begin
     C.Problem := '';
     C.People.Clear;
     C.Gathering := False;
+    C.AwayAsked := False;
     Exec('UPDATE irc_buffers SET wanted = 1 WHERE id = :b', [C.BufferId]);
     // the names are not always sent on their own (no-implicit-names)
     Keep(C.BufferId, 'join', Me, '', True);
@@ -859,6 +978,8 @@ begin
   C := Channel(AChannel);
   if C = nil then
     Exit;
+  // the network says it again of one who is away
+  NowAway(Who, False);
   if (C.People.IndexOf(FoldName(Who)) < 0) and (C.People.Count < MostNames) then
   begin
     P := TPerson.Create;
@@ -877,6 +998,8 @@ var
   Own: boolean;
 begin
   Own := FoldName(Who) = FoldName(Me);
+  if AChannel = '' then
+    NowAway(Who, False);
   for I := 0 to Channels.Count - 1 do
   begin
     C := TChannel(Channels.Objects[I]);
@@ -914,6 +1037,11 @@ var
   Own: boolean;
 begin
   Own := FoldName(Who) = FoldName(Me);
+  if AwayNicks.IndexOf(FoldName(Who)) >= 0 then
+  begin
+    NowAway(Who, False);
+    NowAway(NewNick, True);
+  end;
   for I := 0 to Channels.Count - 1 do
   begin
     C := TChannel(Channels.Objects[I]);
@@ -930,6 +1058,17 @@ begin
       P.Free;
     C.Changed := True;
     Keep(C.BufferId, 'nick', Who, NewNick, Own);
+  end;
+  // a private conversation goes on with the same person, unless there is one
+  // under the new nick already
+  I := IntValue('SELECT id FROM irc_buffers WHERE network_id = :n AND kind = ''query'' AND fold = :f', [Id, FoldName(Who)]);
+  if (I > 0) and not Own then
+  begin
+    if (FoldName(Who) = FoldName(NewNick)) or
+      (IntValue('SELECT COUNT(*) FROM irc_buffers WHERE network_id = :n AND kind = ''query'' AND fold = :f', [Id, FoldName(NewNick)]) = 0) then
+      Exec('UPDATE irc_buffers SET name = :k, fold = :f WHERE id = :b', [CutText(NewNick, 80), FoldName(CutText(NewNick, 80)), I]);
+    Keep(I, 'nick', Who, NewNick);
+    RingList(UserId);
   end;
   if Own then
   begin
@@ -1053,6 +1192,16 @@ function NumericWords(const Code: string; const P: TStringArray): string;
       Result := CleanIrc(P[I]);
   end;
 
+  { Who put it on a list and when, where the network says so }
+  function SetBy(I: integer): string;
+  begin
+    Result := '';
+    if At(I) <> '' then
+      Result := ', by ' + Copy(At(I), 1, Pos('!', At(I) + '!') - 1);
+    if StrToInt64Def(At(I + 1), 0) > 0 then
+      Result := Result + ' on ' + FormatDateTime('yyyy-mm-dd', UnixToDateTime(StrToInt64(At(I + 1))));
+  end;
+
 begin
   case Code of
     '311': Result := Format('%s is %s@%s: %s', [At(1), At(2), At(3), At(5)]);
@@ -1061,6 +1210,8 @@ begin
     '319': Result := Format('%s is in %s', [At(1), At(2)]);
     '330': Result := Format('%s is logged in as %s', [At(1), At(2)]);
     '301': Result := Format('%s is away: %s', [At(1), At(2)]);
+    '367': Result := 'Banned: ' + At(2) + SetBy(3);
+    '728': Result := 'Quiet: ' + At(3) + SetBy(4);
     '341': Result := Format('%s was invited to %s', [At(1), At(2)]);
     else
       if Length(P) > 1 then
@@ -1106,6 +1257,8 @@ begin
           Abilities := Abilities + ' server-time';
         if (Pos(' multi-prefix ', S) > 0) and (Pos('multi-prefix', Abilities) = 0) then
           Abilities := Abilities + ' multi-prefix';
+        if (Pos(' away-notify ', S) > 0) and (Pos('away-notify', Abilities) = 0) then
+          Abilities := Abilities + ' away-notify';
         if ByCert and ((Pos(' sasl ', S) > 0) or (Pos(' sasl=', S) > 0)) and (Pos('sasl', Abilities) = 0) then
           Abilities := Abilities + ' sasl';
         // with a * more of the list follows
@@ -1129,7 +1282,7 @@ begin
     '908': ;  // the ways to log in it has; the refusal itself follows
     '902', '904', '905', '906':
     begin
-      Info('The network did not take the certificate. Log in with /msg NickServ, then switch on staying logged in again.', 'error');
+      Info('The network did not accept the certificate. Log in with /msg NickServ, then switch on staying logged in again.', 'error');
       if not Registered then
         Raw('CAP END');
     end;
@@ -1146,7 +1299,7 @@ begin
         begin
           C.NeedsLogin := False;
           C.Problem := '';
-          Queue('JOIN ' + C.Name);
+          Queue(Trim('JOIN ' + C.Name + ' ' + VarToStr(Value('SELECT chan_key FROM irc_buffers WHERE id = :b', [C.BufferId]))));
         end;
       end;
     end;
@@ -1172,22 +1325,38 @@ begin
       end;
     '433', '436', '437': NickTaken;
     '465', '463', '464':
-      raise EIrc.Create('The network turned the connection away: ' + Text);
+      // a wrong password for /quote OPER is no reason to leave
+      if Registered then
+        Answer(Text, 'error')
+      else
+        raise EIrc.Create('The network refused the connection: ' + Text);
     'ERROR':
       raise EIrc.Create('The network closed the connection: ' + Text);
     'JOIN': Coming(Who, Param(0));
     'PART': Leaving(Who, 'part', Param(0), CleanIrc(Param(1)));
     'QUIT': Leaving(Who, 'quit', '', Text);
     'NICK': Renamed(Who, CleanIrc(Param(0)));
+    'AWAY': NowAway(Who, Last <> '');
+    // what AskAway asked for; a /quote WHO of the member is shown
+    '352':
+      if (WhoOf <> '') and (FoldName(Param(1)) = WhoOf) then
+        NowAway(CutText(CleanIrc(Param(5)), 120), Param(6).StartsWith('G'))
+      else
+        Answer(NumericWords(Verb, P));
+    '315':
+      if (WhoOf <> '') and (FoldName(Param(1)) = WhoOf) then
+        WhoOf := ''
+      else
+        Answer(NumericWords(Verb, P));
     'KICK':
     begin
       C := Channel(Param(0));
       if C = nil then
         Exit;
-      Keep(C.BufferId, 'kick', CleanIrc(Who), CleanIrc(Param(1) + ': ' + Param(2)));
+      Keep(C.BufferId, 'kick', CleanIrc(Who), CleanIrc(Param(1) + ': ' + Param(2)), False, FoldName(Param(1)) = FoldName(Me));
       if FoldName(Param(1)) = FoldName(Me) then
       begin
-        C.Problem := Copy('Put out by ' + CleanIrc(Who) + ': ' + CleanIrc(Param(2)), 1, 200);
+        C.Problem := Copy('Removed by ' + CleanIrc(Who) + ': ' + CleanIrc(Param(2)), 1, 200);
         Exec('UPDATE irc_buffers SET wanted = 0 WHERE id = :b', [C.BufferId]);
       end;
       Leaving(Param(1), '', Param(0), '');
@@ -1236,9 +1405,11 @@ begin
     'PRIVMSG', 'NOTICE':
       if Length(P) > 1 then
         Message(Verb, Who, Param(0), Last, At);
-    'INVITE': Info(CleanIrc(Who) + ' invites you to ' + Text + '. Type /join ' + Text + ' to go there.');
+    'INVITE':
+      if (FoldName(Param(0)) = FoldName(Me)) and (Ignored.IndexOf(FoldName(Who)) < 0) then
+        Keep(ServerBuffer, 'notice', CleanIrc(Who), 'invites you to ' + CleanIrc(Text) + '. Type /join ' + CleanIrc(Text) + ' to go there.', False, True);
     '403', '405', '471', '473', '474', '475', '476', '477', '489': Refused(Param(1), Text, Verb);
-    '470': Info(CleanIrc(Param(1)) + ' sends you on to ' + CleanIrc(Param(2)) + '.');
+    '470': Refused(Param(1), 'This channel redirects you to ' + CleanIrc(Param(2)) + '.', Verb);
     '404', '482', '442', '441':
     begin
       C := Channel(Param(1));
@@ -1255,6 +1426,14 @@ begin
       else
         Answer(CleanIrc(Param(1)) + ' is not there.', 'error');
     end;
+    '302':
+      if not GotHosts(Last) then
+        Answer(NumericWords(Verb, P));
+    '005':
+      for S in P do
+        // the first group is the lists, such as eIbq
+        if S.StartsWith('CHANMODES=') then
+          HasQuiet := Pos('q', S.Split(['=', ','])[1]) > 0;
     '321': Listed.Clear;
     '322':
       if Listed.Count < 30000 then
@@ -1273,8 +1452,15 @@ begin
     '372', '375', '376', '422':
       if GetTickCount64 < AnswerUntil then
         Answer(NumericWords(Verb, P));
-    '002', '003', '004', '005', '250', '251', '252', '253', '254', '255', '265', '266', '333', '329', '318', '369', '042', '396', '221': ;
-    '305', '306': Info(Text);
+    '002', '003', '004', '250', '251', '252', '253', '254', '255', '265', '266', '333', '329', '318', '369', '042', '396', '221': ;
+    '305', '306':
+    begin
+      NowAway(Me, Verb = '306');
+      Answer(Text);
+    end;
+    // who somebody is, line by line: kept with the nick, so that the page shows them as one
+    '311', '312', '313', '317', '319', '330', '335', '338', '378', '671', '276', '320', '307', '301':
+      Answer(NumericWords(Verb, P), 'whois', CleanIrc(Param(1)));
     else
       if (Length(Verb) = 3) and (Verb[1] in ['2'..'9']) then
         if Verb[1] in ['4', '5'] then
@@ -1337,7 +1523,7 @@ begin
     begin
       // no line is this long: not IRC
       if Length(Buffer) > 16384 then
-        raise EIrc.Create('The server does not speak IRC.');
+        raise EIrc.Create('That server is not an IRC server.');
       Exit;
     end;
     // one longer than a line can be is left out
@@ -1403,6 +1589,56 @@ begin
   until False;
 end;
 
+{ Somebody is away, or no more }
+procedure TLink.NowAway(const Who: string; IsAway: boolean);
+var
+  I, At: integer;
+  Fold: string;
+  C: TChannel;
+begin
+  Fold := FoldName(Who);
+  At := AwayNicks.IndexOf(Fold);
+  if (Fold = '') or (IsAway = (At >= 0)) or (IsAway and (AwayNicks.Count >= MostAway)) then
+    Exit;
+  if IsAway then
+    AwayNicks.Add(Fold)
+  else
+    AwayNicks.Delete(At);
+  for I := 0 to Channels.Count - 1 do
+  begin
+    C := TChannel(Channels.Objects[I]);
+    if C.People.IndexOf(Fold) >= 0 then
+      C.Changed := True;
+  end;
+end;
+
+{ Who is away in the channels, one channel at a time and only while nothing of
+  the member waits to be sent.  Later changes come on their own, so a network
+  without away-notify is not asked. }
+procedure TLink.AskAway;
+var
+  I: integer;
+  C: TChannel;
+begin
+  if (WhoOf <> '') and (GetTickCount64 - WhoAt > 60000) then
+    WhoOf := '';
+  if (WhoOf <> '') or (Outgoing.Count > 0) or (Tokens < 3) or (Pos('away-notify', Abilities) = 0) then
+    Exit;
+  for I := 0 to Channels.Count - 1 do
+  begin
+    C := TChannel(Channels.Objects[I]);
+    if not C.Joined or C.AwayAsked or C.Gathering or (C.People.Count = 0) then
+      Continue;
+    C.AwayAsked := True;
+    if C.People.Count > MostAsked then
+      Continue;
+    WhoOf := Channels[I];
+    WhoAt := GetTickCount64;
+    Queue('WHO ' + C.Name);
+    Exit;
+  end;
+end;
+
 { One look at a connection that is open }
 procedure TLink.Look;
 var
@@ -1431,19 +1667,23 @@ begin
     NickAt := Now;
     Queue('NICK ' + Want);
   end;
-  // away while no page is open, for a member who has not said so themselves
-  if Now - AwayAt > 60000 then
+  // away while the member is away on the site or has no page of it open, unless
+  // they said something themselves; back soon, away only after a minute of it
+  if Now - AwayAt > 15000 then
   begin
     AwayAt := Now;
     if AwayWords = '' then
     begin
-      Here := UserIsLive(UserId) or not MemberPref(UserId, 'irc_away');
+      Here := not MemberPref(UserId, 'irc_away') or (UserIsLive(UserId) and
+        (IntValue('SELECT COUNT(*) FROM users WHERE id = :u AND away <> ''''', [UserId]) = 0));
+      if Here then
+        HereAt := Now;
       if AutoAway and Here then
       begin
         AutoAway := False;
         Queue('AWAY');
       end
-      else if not AutoAway and not Here then
+      else if not AutoAway and not Here and (Now - HereAt > 50000) then
       begin
         AutoAway := True;
         Queue('AWAY :Not at the keyboard');
@@ -1451,6 +1691,7 @@ begin
     end;
   end;
   SendQueued;
+  AskAway;
   for I := 0 to Channels.Count - 1 do
   begin
     C := TChannel(Channels.Objects[I]);
@@ -1755,7 +1996,7 @@ begin
                 if L.Errors > 100 then
                 begin
                   L.Errors := 0;
-                  L.Lost('The site had a fault of its own.');
+                  L.Lost('Something went wrong on this site.');
                 end;
               end;
             end;
@@ -2028,6 +2269,7 @@ const
 var
   L: TLink;
   C: TChannel;
+  Person: TJSONObject;
   I, Rank: integer;
 begin
   Result := TJSONArray.Create;
@@ -2042,7 +2284,12 @@ begin
     for Rank := 2 downto 0 do
       for I := 0 to C.People.Count - 1 do
         if TPerson(C.People.Objects[I]).Rank = Rank then
-          Result.Add(TJSONObject.Create(['name', TPerson(C.People.Objects[I]).Name, 'rank', Ranks[Rank]]));
+        begin
+          Person := TJSONObject.Create(['name', TPerson(C.People.Objects[I]).Name, 'rank', Ranks[Rank]]);
+          if L.AwayNicks.IndexOf(C.People[I]) >= 0 then
+            Person.Add('away', True);
+          Result.Add(Person);
+        end;
   finally
     LeaveCriticalSection(Lock);
   end;
@@ -2118,6 +2365,43 @@ begin
       L.Queue('AWAY')
     else
       L.Queue('AWAY :' + L.AwayWords);
+  finally
+    LeaveCriticalSection(Lock);
+  end;
+end;
+
+function SetByHost(NetworkId: integer; const Chan, Nick, Mode, Why: string; Kick: boolean): boolean;
+var
+  L: TLink;
+  A: THostAsk;
+begin
+  Result := False;
+  EnterCriticalSection(Lock);
+  try
+    L := Find(NetworkId);
+    if (L = nil) or not L.Registered or (Length(L.HostAsks) >= 50) then
+      Exit;
+    A.Chan := Chan;
+    A.Nick := Nick;
+    A.Mode := Mode;
+    A.Why := OneLine(Why);
+    A.Kick := Kick;
+    Insert(A, L.HostAsks, Length(L.HostAsks));
+    L.Queue('USERHOST ' + Nick + ' ' + L.Me);
+    Result := True;
+  finally
+    LeaveCriticalSection(Lock);
+  end;
+end;
+
+function KnowsQuiet(NetworkId: integer): boolean;
+var
+  L: TLink;
+begin
+  EnterCriticalSection(Lock);
+  try
+    L := Find(NetworkId);
+    Result := (L <> nil) and L.HasQuiet;
   finally
     LeaveCriticalSection(Lock);
   end;

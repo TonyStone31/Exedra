@@ -1,0 +1,23 @@
+object Updates: TUpdates
+  Height = 150
+  Width = 300
+  object Link: THoustonLink
+    Plan = 'https://tonystone.us/cgi-bin/exedra-desktop/houston.cgi?plan'
+    ReportKey = '02E74C8A48A5D5D9E52147C334457E287279F666DDA58D1E4DBD32C86AF8FAF817'
+    ReleaseKey = '03201068790A6FB78CD9E418EFEB384A04157255A8B227609A62D1496262AAF4FC'
+    AppName = 'Exedra Desktop'
+    Left = 40
+    Top = 40
+  end
+  object Updater: THoustonUpdater
+    Link = Link
+    Left = 120
+    Top = 40
+  end
+  object Installer: THoustonInstaller
+    Link = Link
+    IconResource = 'LOGO'
+    Left = 200
+    Top = 40
+  end
+end

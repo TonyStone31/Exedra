@@ -27,7 +27,7 @@ procedure Start;
 
 implementation
 
-uses chat_messages, chat_sync, chat_panels, chat_composer, chat_private;
+uses chat_messages, chat_sync, chat_panels, chat_composer, chat_private, chat_menu;
 
 type
   // A button's own property ([] on an element reads and writes attributes).
@@ -89,7 +89,7 @@ var
     Turn: string;
   begin
     if Info.&private and Info.following and
-      not window.confirm(T('Leave %s? Only an invite gets you back in.', Info.title)) then Exit;
+      not window.confirm(T('Leave %s? You can only come back if someone invites you.', Info.title)) then Exit;
     try
       if Info.following then Turn := '0' else Turn := '1';
       await(JSValue, Post('/api/follow', new(['room', Info.slug, 'on', Turn])));
@@ -121,7 +121,7 @@ begin
   if Truthy(Info.bridge) then
   begin
     Relay := El('span', 'kindtag asis', T('IRC relay'));
-    Relay.title := T('Messages from an IRC network, shown here to read.');
+    Relay.title := T('Messages from an IRC network. You can only read them here.');
     if Truthy(Me.my_irc) then Relay.title := Relay.title + ' ' + T('To talk there, use My IRC.');
     Relay.appendChild(El('span', 'from', ' ' + Info.bridge_from));
     H.appendChild(Relay);
@@ -163,6 +163,8 @@ begin
   Pins := IconButton('pin', T('Pinned messages'));
   Pins.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent) begin OpenPins; end));
   Search := IconButton('search', T('Search'));
+  Search.classList.add('searchbtn');
+  Search.dataset['words'] := T('Search');
   Search.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent) begin OpenSearch; end));
   Tools.append(Pins, Search);
   Head.appendChild(Tools);
@@ -356,7 +358,11 @@ begin
   Old := TEntry(Map.get(M.id));
   if Truthy(Old) and (Old.data.rev = M.rev) then Exit;
   Node := RenderMessage(M, InThread);
-  if Truthy(Old) then Old.node.replaceWith(Node)
+  if Truthy(Old) then
+  begin
+    KeepEdit(Old.node, Node);
+    Old.node.replaceWith(Node);
+  end
   else
   begin
     After := nil;

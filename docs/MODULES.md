@@ -5,7 +5,7 @@ core what they have. A module of your own is made the same way, and the
 core is never changed to add one.
 
 [example-module/notes.pas](example-module/notes.pas) is a whole module in
-one file, about 160 lines: short notes that members leave for each other.
+one file, about 150 lines: short notes that members leave for each other.
 This page walks through it. Read [CODE-MAP.md](CODE-MAP.md) first for how
 a request is answered.
 
@@ -58,11 +58,11 @@ open.
 RegisterTable('CREATE TABLE IF NOT EXISTS notes (id INT AUTO_INCREMENT PRIMARY KEY, ...');
 ```
 
-Write it in MariaDB's words. The core puts it into the words of the
-database server in use (MariaDB, MySQL, PostgreSQL, SQLite), so a module
-works on all four. To change a table later, leave the `CREATE` as it is
-and add `RegisterUpgrade('a-name-for-it', 'ALTER TABLE ...')`: each
-upgrade runs once on every site.
+Write it in MariaDB's SQL. The core translates it for the database server in
+use (MariaDB, MySQL, PostgreSQL, SQLite), so a module works on all four. To
+change a table later, leave the `CREATE` as it is and add
+`RegisterUpgrade('a-name-for-it', 'ALTER TABLE ...')`: each upgrade runs
+once on every site.
 
 ### Permissions and roles
 
@@ -88,10 +88,10 @@ permission. Admins always do.
 RegisterSetting('notes_shown', 'How many notes the page shows', '50', 'number', 'Notes');
 ```
 
-Name, words, starting value, kind (`text`, `longtext` for a line too long
-for a small box such as a list, `number`, `yesno`, `choice:a|b`, `secret`)
-and the heading it goes under on the admin page.
-Read it with `Setting('notes_shown', '50')` or `SettingInt`.
+Name, words, starting value, kind (`text`, `longtext` for a value too long
+for a small box, such as a list, `number`, `yesno`, `choice:a|b`, `secret`)
+and the heading it goes under on the admin page. Read it with
+`Setting('notes_shown', '50')` or `SettingInt`.
 
 To let the module's own admin role change its settings without being the
 site's admin, name the permission that keeps them:
@@ -143,9 +143,9 @@ Side := SideGroup(Say('Notes')) + SideLink('/notes', Say('All notes'));
 SendPage(AResponse, PartPage(ARequest, Me, Say('Notes'), Html, Side));
 ```
 
-`Side` is the module's own links in the left column. Three more
+`Side` is the module's own links in the left column. Four more
 arguments, all optional, name a stylesheet and a script of the module's
-under `site/static` and classes to style by:
+under `site/static`, and two classes to style by:
 
 ```pascal
 PartPage(ARequest, Me, Title, Html, Side, 'notes.css', 'notes.js', 'notes-body', 'notes-main')
@@ -199,26 +199,27 @@ API call with `SendJSON`, a refusal with `SendText(AResponse, 403,
 RegisterSearch('notes', 'Notes', 50, @FindNotes);
 ```
 
-Every page carries one search box. It looks in the module whose page the
-reader is on, or in another, or in all of them; `/search` shows what was
-found, a group for each module, and `/api/site-search` gives the same as
-JSON. A module joins by registering one function: the module's name (the
-one given to `RegisterPart`), its name for the reader, a number that
-places its group among the others (the chat is 10, the wiki 20, the forum
-30, the catalog 40), and the function.
+Every page has one search box. It looks in the module whose page the reader
+is on, or in another, or in all of them; `/search` shows what was found, a
+group for each module, and `/api/site-search` gives the same as JSON. A
+module joins by registering one function: the module's name (the one given
+to `RegisterPart`), its name for the reader, a number that places its group
+among the others (the chat is 10, the wiki 20, the forum 30, the catalog
+40), and the function.
 
 ```pascal
 function FindNotes(ARequest: TRequest; const Me: TMember; const Words: string;
   Offset, Limit: integer; out More: boolean): TSearchHits;
 ```
 
-It answers the hits for `Words`, best first, `Limit` at most after
-leaving out the first `Offset`, and sets `More` when there are others
-after these (ask for one more row than `Limit` to know). Each hit is added
-with `AddSearchHit(Result, Title, Address, Excerpt, Time, Author, Kind)`: plain text
-all of it, never HTML. The search page escapes it and marks the words.
-`Excerpt`, `Time` (ISO, UTC) and `Author` may be `''`; `Kind` is one word
-of your own for what was found (`note`).
+It returns the hits for `Words`, best first. It leaves out the first
+`Offset` hits and returns at most `Limit` of the rest. It sets `More` when
+there are others after these (ask for one more row than `Limit` to know).
+Each hit is added with
+`AddSearchHit(Result, Title, Address, Excerpt, Time, Author, Kind)`. All of
+it is plain text, never HTML. The search page escapes it and marks the
+words. `Excerpt`, `Time` (ISO, UTC) and `Author` may be `''`; `Kind` is one
+word of your own for what was found (`note`).
 
 **The function decides what this reader may find.** The search page
 shows whatever it gives back, to whoever asked. So check here exactly
@@ -227,8 +228,8 @@ what the module's own pages check: give back only what `Me` may open
 module's hits before they are shown.
 
 A site can answer its search from an index it keeps itself (the setting
-`search_engine`). A module that has not joined that index is asked
-through this function under every setting.
+`search_engine`). A module that has not joined that index is asked through
+this function, whatever the setting is.
 
 Two more arguments are optional. A permission
 (`RegisterSearch(..., @FindNotes, 'notes-read')`) keeps the module out of
@@ -244,9 +245,9 @@ choices; the words are added to it and the results link there.
 | An address under `/api/admin/` | `RegisterAdminRoute('/api/admin/notes', 'notes-manage')`: the guard then refuses everyone else before the handler runs | `catalog/catalogadmin.pas` |
 | Work every so often | `RegisterChore(@Tidy, 60)`: every 60 minutes | `core/sitefiles.pas` |
 | Work at start, once the database is open | `RegisterStartup(@Fill)` | `core/siteroles.pas` |
-| A member's account being closed | `RegisterCloseMemberHook(@Forget)`, a `procedure Forget(UserId: integer)`: wipe what the module keeps about the member for the member alone (settings, what they follow, addresses to notify). What they contributed stays, and shows their name still; in a query, `users.closed = 1` marks a former member | `forum/forum.pas`, `chat/chatpush.pas` |
+| A member's account being closed | `RegisterCloseMemberHook(@Forget)`, a `procedure Forget(UserId: integer)`: wipe what the module keeps about the member for the member alone (settings, what they follow, addresses to notify). What they contributed stays and still shows their name; in a query, `users.closed = 1` marks a former member | `forum/forum.pas`, `chat/chatpush.pas` |
 | Something its pages need to know about the member signed in | `RegisterMeHook(@Add)`, a `procedure Add(const Me: TMember; Answer: TJSONObject)`: puts it on what `/api/me` answers | `chat/chatprivate.pas` |
-| A yes or no of the member's own, on their profile | `RegisterMemberPref('notes_mail', 'Email me about new notes', True)`: the name, the words beside its checkbox, and what it is until the member chooses; a fourth argument is a function that says whether the line shows now. Read it with `MemberPref(UserId, 'notes_mail')` | `forum/forumfollow.pas` |
+| A yes or no setting for each member, on their profile | `RegisterMemberPref('notes_mail', 'Email me about new notes', True)`: the name, the words beside its checkbox, and what it is until the member chooses; a fourth argument is a function that says whether the line shows now. Read it with `MemberPref(UserId, 'notes_mail')` | `forum/forumfollow.pas` |
 | A member being renamed | `RegisterRenameMemberHook(@Follow)`, for a module that keeps something under the member's name instead of their number | `chat/chatrooms.pas` |
 | Limits on how often an address may be asked | `RegisterRequestLimit('notes', 'Notes', 60, 20, 10)` then `LimitRoute('notes', '/notes', 'POST')`; the name is ten characters at most | `forum/forum.pas` |
 | Files members send | `SiteFiles`, and `RegisterFileGuard` to say who may fetch them | `forum/forumfiles.pas` |
@@ -265,13 +266,14 @@ scripts call the same object `window.Chat`.
 
 ## Checking a module
 
-The example is checked by building the server with it added, starting it
-on a new database and using it as a visitor, a member and an admin: off
-by default, turned on, a note left and shown escaped, a forged form
-refused, removal only by who may, the module's own role doing its one
-job, and off again. A script that does the same for your module, with
-`curl`, is the quickest proof that its switch, permissions and pages hold
-together.
+To check the example, we build the server with it added, start it on a new
+database and use it as a visitor, a member and an admin. The module must be
+off by default and then turn on. A note must be saved and shown escaped. A
+forged form must be refused, and only those with the permission may remove a
+note. The module's own role must be able to do its one job. Then the module
+is turned off again. A script that does the same for your module, with
+`curl`, is the quickest way to show that its switch, permissions and pages
+work.
 
 ## Habits worth keeping
 

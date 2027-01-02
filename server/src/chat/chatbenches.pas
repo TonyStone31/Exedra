@@ -657,7 +657,7 @@ begin
   Mark := EmbedMark(ARequest);
   if not CarriesLine(LowerCase(Body), Mark) then
   begin
-    SendText(AResponse, 409, Format(Say('That page does not carry the chat block (%s), so no bench is opened for it.'), [Mark]));
+    SendText(AResponse, 409, Format(Say('That page does not contain the chat block (%s), so a bench cannot be opened for it.'), [Mark]));
     Exit;
   end;
   Title := PageTitle(Body, 120);

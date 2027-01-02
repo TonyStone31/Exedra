@@ -266,7 +266,7 @@ initialization
   RegisterTable('CREATE TABLE IF NOT EXISTS abuse_reports (id INT AUTO_INCREMENT PRIMARY KEY, ip VARCHAR(45) NOT NULL,' +
     ' categories VARCHAR(20) NOT NULL, comment VARCHAR(500) NOT NULL DEFAULT '''', at DATETIME NOT NULL,' + ' INDEX (ip, at), INDEX (at)) CHARACTER SET utf8mb4');
   RegisterSetting('abuseipdb_key', 'AbuseIPDB: API key (abuseipdb.com/account/api); empty turns it off', '', 'secret', 'AbuseIPDB');
-  RegisterSetting('abuseipdb_block_score', 'AbuseIPDB: block for good at this confidence or above, an address that probed or guessed passwords here (0: never)',
+  RegisterSetting('abuseipdb_block_score', 'AbuseIPDB: permanently block an address that probed or guessed passwords here, at this confidence or above (0: never)',
     '90', 'number', 'AbuseIPDB');
   RegisterSetting('abuseipdb_report', 'AbuseIPDB: report probes and password guessing back (once a day an address)', '1', 'yesno', 'AbuseIPDB');
   RegisterSetting('abuseipdb_checks_day', 'AbuseIPDB: lookups a day at most (the free plan allows 1,000)', '300', 'number', 'AbuseIPDB');

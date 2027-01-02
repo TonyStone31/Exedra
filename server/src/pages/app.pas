@@ -101,7 +101,7 @@ begin
     'iconButton', SideIconButton, 'sizeText', @SizeText, 'syncNow', @SyncNow, 'toggleMenu', @ToggleMenu,
     'locale', Locale, 'clock', @Clock, 'shared', @Shared, 'loadScript', @LoadScript, 'parts', Parts, 'body', Body,
     'panel', Panel, 'avatar', SideAvatar, 'dayLabel', @DayLabel, 'keepPinned', @KeepPinned, 'pinWatch', PinWatch,
-    'nearBottom', @NearBottom, 'may', @May, 'mayHere', @MayHere, 'notify', @Notify, 'popMenu', @PopMenu, 'closeMenu', @CloseMenu,
+    'nearBottom', @NearBottom, 'may', @May, 'mayAdmin', @MayAdmin, 'mayHere', @MayHere, 'notify', @Notify, 'popMenu', @PopMenu, 'closeMenu', @CloseMenu,
     'joinForm', @JoinForm, 'confirmBox', @ConfirmBox, 'layerOpened', @LayerOpened, 'layerClosed', @LayerClosed,
     'offerNotifications', @OfferNotifications, 'subscribePush', @SubscribePush]);
 

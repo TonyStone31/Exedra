@@ -47,16 +47,16 @@ made-up community.
 
 ## Why one program
 
-Normally a community that wants a chat, a forum and a wiki installs
-three different applications. Something like Rocket.Chat, Mattermost or
-Zulip for the chat. Discourse or phpBB for the forum. MediaWiki for the
-wiki. Each has its own accounts, its own admin pages and its own backups,
-and members sign up three times.
+A community that wants a chat, a forum and a wiki normally installs three
+different applications: for example Rocket.Chat, Mattermost or Zulip for the
+chat, Discourse or phpBB for the forum, and MediaWiki for the wiki. Each has
+its own accounts, its own admin pages and its own backups, and members sign
+up three times.
 
-Each of those also brings its own stack. Between them you end up
-installing things like Node.js, MongoDB, PostgreSQL, Redis, RabbitMQ,
-memcached, PHP, Ruby on Rails and Docker, and keeping all of it updated.
-Their own documentation gives an idea of the weight:
+Each of those also brings its own stack. Between them you end up installing
+things like Node.js, MongoDB, PostgreSQL, Redis, RabbitMQ, memcached, PHP,
+Ruby on Rails and Docker, and keeping all of it updated. Their own
+documentation shows how much each one needs:
 
 | | What its docs ask for |
 |---|---|
@@ -64,24 +64,24 @@ Their own documentation gives an idea of the weight:
 | Mattermost | PostgreSQL, and 2 GB of memory to start |
 | Zulip | a machine to itself and at least 2 GB of memory |
 | Discourse | Docker, and 1 GB of memory with swap at the very least |
-| **Exedra** | **one program. A small site sits at about 40 MB of memory** |
+| **Exedra** | **one program. A small site uses about 40 MB of memory** |
 
-Those are good programs with far more people behind them than this one.
-The point is only what it takes to run them. With Exedra it is one
-program, one account per member, one admin page, one search across
-everything and one backup file.
+Those are good programs with far more people behind them than this one. The
+table compares only what it takes to run them. Exedra is one program, with
+one account per member, one admin page, one search across everything and one
+backup file.
 
-It is free under a license that asks nothing of you. No paid edition, no
-member limit, nothing held back.
+Exedra is free, and its license sets no conditions. There is no paid edition
+and no member limit, and no feature is held back.
 
 ## What you get
 
-- **Chat.** Channels, threads, reactions, answers, mentions, files and
-  link previews. Private conversations are encrypted end to end, so the
-  server cannot read them. That part is young and needs much more
-  testing ([SECURITY.md](SECURITY.md) says what to expect of it).
-  Notifications on the phone. An IRC side for people who live in HexChat
-  or irssi.
+- **Chat.** Channels, threads, reactions, answers, mentions, files and link
+  previews. Private conversations are encrypted end to end, so the server
+  cannot read them. The encryption is new and needs much more testing
+  ([SECURITY.md](SECURITY.md) says what to expect of it). There are
+  notifications on the phone, and people who prefer HexChat or irssi can
+  join over IRC.
 - **Forum.** Boards in categories, moderation, reactions, following a
   topic and mail about replies.
 - **Wiki.** Markdown pages with revisions, categories, pictures and more
@@ -97,20 +97,20 @@ member limit, nothing held back.
 - **A chat on every page.** A button in the corner of any page opens the
   talk about that page. One line of HTML puts it on another web site's
   pages too.
-- **No captchas.** Scrapers, floods, password guessers and spam bots are
-  dealt with by measures built in and on from the first start. Real
-  people are not bothered. The details stay out of this page on purpose.
+- **No captchas.** Exedra has built-in protection against scrapers, floods,
+  password guessers and spam bots. It is on from the first start and does
+  not bother real people. This page leaves out the details on purpose.
 - **31 languages.**
-- **Modules of your own.** The four modules plug in through the same
-  hooks a fifth can use. [docs/MODULES.md](docs/MODULES.md) has a small
-  working example.
+- **Modules of your own.** The four modules connect to the core through
+  hooks, and a module of your own can use the same hooks.
+  [docs/MODULES.md](docs/MODULES.md) has a small working example.
 
 The full list is [further down](#what-it-does).
 
 ## Why Pascal
 
-Free Pascal compiles to native code, and that is most of why Exedra is
-small and quick.
+Free Pascal compiles to native code. That is the main reason Exedra is small
+and fast.
 
 - **Nothing else to install.** There is no interpreter, no garbage
   collector and no separate runtime to set up. What a Free Pascal
@@ -119,17 +119,16 @@ small and quick.
   the web server, live connections, all four modules, mail, backups and
   the admin page. The whole download is 17 MB.
 - **Cryptography and TLS built in, and that is where most of the size
-  goes.** About two thirds of those 29 MB are the cryptography and TLS
-  code, done in Pascal and built into the program. Without it Exedra
-  would be around 10 MB, but it would need the system's OpenSSL, and
-  that differs from one system to the next and can be a problem on ARM
-  boards and small installs. This way the same program runs the same
-  everywhere, linked against the system's C library and nothing else.
-  This is about an easy install. It is not a claim that these libraries
-  are safer than OpenSSL, which has far more people looking after it. A
-  fix in that code reaches you with a new Exedra release, so keep yours
-  up to date, and put a public site behind a proxy that does the TLS
-  (more on that below).
+  goes.** About two thirds of those 29 MB are the cryptography and TLS code,
+  done in Pascal and built into the program. Without it Exedra would be
+  around 10 MB, but it would need the system's OpenSSL, and that differs
+  from one system to the next and can be a problem on ARM boards and small
+  installs. With this code built in, the same program runs the same way
+  everywhere and links only to the system's C library. We did this to make
+  the install easy. We do not claim that these libraries are safer than
+  OpenSSL, which has far more people looking after it. A fix in that code
+  reaches you with a new Exedra release, so keep yours up to date, and put a
+  public site behind a proxy that does the TLS (more on that below).
 - **Mostly what ships with Free Pascal.** The web server, the routing
   and the WebSockets are fcl-web. The databases go through fcl-db's
   SQLDB. JSON, Markdown and syntax coloring are FCL packages too. On top
@@ -138,38 +137,39 @@ small and quick.
   full-text search engine written for Exedra. A copy of Ferret comes
   with the source in `server/src/ferret`, so there is nothing more to
   fetch for it.
-- **Quick to build.** The server is about 47,000 lines of Pascal, and a
-  full rebuild takes about five seconds.
-- **Plain pages.** The server sends finished HTML and CSS, and the
-  scripts only add what a page does. No framework, no bundler, no npm.
+- **Quick to build.** The server is about 55,000 lines of Pascal.
+  Rebuilding it after a change takes a few seconds.
+- **Plain pages.** The server sends finished HTML and CSS, and the scripts
+  only add the interactive parts. There is no framework, no bundler and no
+  npm.
 - **Easy to read.** A module is a unit, a page is a procedure, a setting
   is one line.
 
 ### Pascal in the browser too
 
 The page scripts are written in Object Pascal and compiled to JavaScript
-with [pas2js](https://wiki.freepascal.org/pas2js): about 22,000 lines in
-53 units, one or a few for each script. They used to be hand-written
+with [pas2js](https://wiki.freepascal.org/pas2js): about 27,000 lines in
+63 units, one or a few for each script. They used to be hand-written
 JavaScript. Moving them over found a handful of small bugs in pas2js
 itself, and the fixes are going back upstream.
 
-- **Small and quick in the browser.** All the page units are compiled
-  as one program, so whatever no page uses is left out. A page's scripts
-  take about a megabyte and a half of memory in the browser, and a first
-  visit downloads about 70 KB of them. Later pages fetch only what they
-  have not seen yet.
+- **Small and quick in the browser.** All the page units are compiled as one
+  program, so whatever no page uses is left out. A page's scripts take about
+  a megabyte and a half of memory in the browser, and a first visit
+  downloads about 70 KB of them. Later pages download only the scripts the
+  browser does not have yet.
 - **Nothing extra to build or install.** The compiled scripts are in the
   repository and in every release. You need pas2js only to change them.
-- **Three small files stay JavaScript on purpose:** the line other sites
-  paste to show the chat on their pages, the chat that line brings
-  (so those pages need nothing else), and the service worker, which runs
-  apart from any page.
+- **Three small files stay JavaScript on purpose:** the script that other
+  sites add with one line to show the chat on their pages, the chat that
+  this script loads (so those pages need nothing else), and the service
+  worker, which runs apart from any page.
 
 ### It is not an old CGI script
 
-Exedra is a server program that stays running. It has its own HTTP
-server and keeps a live connection to every open page, which is how
-messages and reactions show up at once.
+Exedra is a server program that stays running. It has its own HTTP server
+and keeps a live connection to every open page, so messages and reactions
+show up at once.
 
 There is also a CGI build, for shared hosting where you cannot keep a
 program running. The wiki, the forum and the catalog work fine that way.
@@ -194,11 +194,10 @@ With 5,000 browser pages open in one channel and a message posted every
 second, all 150,000 deliveries arrived, half of them within 215 ms. The
 server held those 5,000 connections in 261 MB of memory.
 
-That is one setup, not a promise for every site. Today Exedra runs as
-one program on one machine. Running several copies behind a load
-balancer is not built yet. The piece that is missing is passing live
-updates between copies, and that is where the work would go when a site
-needs it.
+These numbers are from one setup, and another site may see different ones.
+Today Exedra runs as one program on one machine. Running several copies
+behind a load balancer is not built yet. What is missing is a way to pass
+live updates between the copies. We would build that when a site needs it.
 
 ## Getting started
 
@@ -212,7 +211,7 @@ sudo sh install.sh
 
 On FreeBSD the same script installs the FreeBSD release. Run it as root,
 with `fetch` in place of `curl -fsSLO`. For Windows there is a zip:
-[INSTALL.md](INSTALL.md#on-windows) has the few steps.
+[INSTALL.md](INSTALL.md#on-windows) has the steps.
 
 It starts on SQLite, so there is no database server to set up. To use
 MariaDB, MySQL or PostgreSQL, name it in the config file. A backup made
@@ -239,29 +238,30 @@ A few things worth knowing first:
 
 ### Would you rather not set up a proxy?
 
-The proxy is the hardest step of the install, and I know it. Exedra
-could serve HTTPS itself and get its Let's Encrypt certificate from the
-admin page, so a small site would need no proxy at all. I have not
-built that yet, and I would like to know if people want it.
+Setting up the proxy is the hardest step of the install. Exedra could serve
+HTTPS itself and get its Let's Encrypt certificate from the admin page, so a
+small site would need no proxy at all. I have not built that yet, and I
+would like to know if people want it.
 
 A proxy is still the better setup for a busy site:
 
-- nginx, HAProxy and Caddy face the whole internet every day. The TLS
-  library Exedra uses is much younger.
+- nginx, HAProxy and Caddy are used on the public internet every day. The
+  TLS library Exedra uses is much younger.
 - Ports 80 and 443 belong to one program. If the server also runs a
   website or another app, a proxy is how they share them.
 - The proxy keeps answering while Exedra restarts for an update.
 - It stops slow connections, floods and oversized requests before they
   reach the app.
-- HTTP/2, HTTP/3, compression and caching come with it.
+- It also provides HTTP/2, HTTP/3, compression and caching.
 
-Building it in makes sense for one small server with one site, run by
-someone who has never configured a proxy. A club, a makerspace, a small
-shop. For them a working site with good enough HTTPS beats a perfect
-setup they never finish.
+Built-in HTTPS makes sense for one small server with one site, run by
+someone who has never configured a proxy: a club, a makerspace or a small
+shop, for example. For them a working site with good enough HTTPS is better
+than a perfect setup they never finish.
 
-A middle road is the installer setting up Caddy for you from one option
-that names your domain. Caddy gets and renews the certificate itself.
+There is another possibility: the installer could set up Caddy for you, from
+one option that names your domain. Caddy gets and renews the certificate
+itself.
 
 If you want either one, [open an issue](https://github.com/TonyStone31/exedra/issues)
 and say which. That decides what gets built first.
@@ -293,8 +293,8 @@ and say which. That decides what gets built first.
 - A menu on every message, opened from its corner or by a right-click.
 - Reactions with the names of who gave each. The admin edits the list of
   emoji.
-- A message can answer another, which is quoted above it, and its author
-  is told.
+- A message can answer another one. The answered message is quoted above it,
+  and its author gets a notice.
 - Private conversations encrypted end to end (ECDH P-256, AES-GCM), with
   read receipts the admin or each member can turn off. Each conversation
   shows a safety code the two members can compare, and says when the
@@ -309,8 +309,9 @@ and say which. That decides what gets built first.
 - Benches: a channel for a page, opened from the corner button
   ([INSTALL.md, step 5](INSTALL.md#the-corner-chat-and-benches)).
 - An IRC side, so HexChat, WeeChat or irssi can join the same channels.
-- Channels of another IRC network shown on the site, to read.
-- My IRC: members use their own IRC account on the site, always connected.
+- Channels of another IRC network, shown on the site read-only.
+- My IRC: members use their own IRC account on the site, which keeps them
+  connected all the time.
 - Web Push notifications, and mail about missed messages.
 - An installable web app for phones.
 
@@ -326,10 +327,11 @@ and say which. That decides what gets built first.
 - Boards in categories, topics and posts in Markdown, with the wiki's
   editor.
 - Moderation: pin, lock, move and hide. Members report a post.
-- Reactions under a post, with the names of who gave each. A reaction
-  never bumps a topic.
-- Following a topic: a notice and one mail about replies until you have
-  read it, and every mail has a link that stops it.
+- Reactions under a post, with the names of who gave each. A reaction never
+  moves a topic up the list.
+- Following a topic: you get a notice and one mail about replies. No second
+  mail comes until you have read the topic, and every mail has a link that
+  stops them.
 - Search, read marks, files in posts and a signature for each member.
 - A view count that counts people, not reloads or crawlers.
 
@@ -388,7 +390,7 @@ younger than the server, so take it as a preview for now.
 
 ## The name
 
-An exedra (say EK-seh-drah) was a part of Greek and Roman public
+An exedra (say ex-ED-ruh) was a part of Greek and Roman public
 buildings: an open recess, often a half circle, with a bench running
 along the wall. It was built for sitting down and talking. Teachers
 held their classes in them and people met there to argue and trade

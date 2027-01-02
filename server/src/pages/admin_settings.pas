@@ -305,7 +305,7 @@ var
         else if Truthy(R['error']) then Said.textContent := T('The scanner could not check the test file: %s', R['words'])
         else Said.textContent := T('The scanner did not catch the test file.');
         if Truthy(R['caught']) and not Truthy(R['limits']) then
-          Said.textContent := Said.textContent + ' ' + T('It does not report the files it stops reading at a limit, so those would count as clean: set AlertExceedsMax yes in clamd.conf.');
+          Said.textContent := Said.textContent + ' ' + T('The scanner does not report the files it stops reading at a limit, so those files would count as clean. Set AlertExceedsMax yes in clamd.conf.');
         await(JSValue, Show);
       except
         C.failed(JSExceptValue);
@@ -352,7 +352,7 @@ var
     TKit(Panel).fill(C.el('h3', '', T('Search index')));
     if Truthy(D['cgi']) then
     begin
-      Panel.appendChild(C.el('p', 'hint', T('This program runs as CGI and keeps no index: the database search answers.')));
+      Panel.appendChild(C.el('p', 'hint', T('This program runs as CGI and keeps no index. Searches use the database.')));
       Exit;
     end;
     Parts := TJSArray(D['parts']);

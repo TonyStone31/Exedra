@@ -35,12 +35,13 @@ function ReportProblem(const Page, Info: string): boolean;
 implementation
 
 uses
-  Dialogs;
+  Dialogs, DeskView;
 
   {$R *.lfm}
 
 procedure TReportForm.FormCreate(Sender: TObject);
 begin
+  ReadableHints(Self);
   ButtonPanel1.OKButton.Caption := 'Send the report';
   // The dialog closes after the server accepts the report.
   ButtonPanel1.OKButton.ModalResult := mrNone;

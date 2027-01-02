@@ -56,20 +56,20 @@ begin
   if not Truthy(S['adminCan']) or not S.adminCan('manage-blocks') then Exit;
   if Truthy(B) and Truthy(B['active']) then
   begin
-    Lift := C.el('button', '', T('Lift'));
+    Lift := C.el('button', '', T('Lift the block'));
     TJSObject(Lift)['type'] := 'button';
     Lift.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent) begin Act('lift', undefined); end));
     Holder.appendChild(Lift);
   end;
   if not Truthy(B) or not Truthy(B['for_good']) then
   begin
-    ForGood := C.el('button', 'bad', T('Block for good'));
+    ForGood := C.el('button', 'bad', T('Block permanently'));
     TJSObject(ForGood)['type'] := 'button';
     ForGood.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent)
       var
         Go: boolean;
       begin
-        if Truthy(Crawler) then Go := CrawlerOk else Go := window.confirm(T('Block %s for good?', Ip));
+        if Truthy(Crawler) then Go := CrawlerOk else Go := window.confirm(T('Block %s permanently?', Ip));
         if Go then Act('forgood', undefined);
       end));
     Holder.appendChild(ForGood);
@@ -281,7 +281,7 @@ var
     else if Truthy(G) and Truthy(G['allowed']) then Head.appendChild(C.chip(T('Allowed'), 'admin'));
     if Truthy(G) and Truthy(G['block']) and Truthy(TJSObject(G['block'])['active']) then
     begin
-      if Truthy(TJSObject(G['block'])['for_good']) then Head.appendChild(C.chip(T('Blocked for good'), 'bad'))
+      if Truthy(TJSObject(G['block'])['for_good']) then Head.appendChild(C.chip(T('Blocked permanently'), 'bad'))
       else Head.appendChild(C.chip(T('Blocked now'), 'bad'));
     end;
     if Num(A['score']) > 0 then Head.appendChild(C.chip(T('Of concern'), 'open'));
@@ -289,7 +289,7 @@ var
     if not Truthy(A['requests']) then
     begin
       if Truthy(S['adminCan']) and S.adminCan('view-visitors') then Holder.appendChild(C.el('p', 'dim', T('Nothing from this address in the period.')))
-      else Holder.appendChild(C.el('p', 'dim', T('The log is for those who may view visitors.')));
+      else Holder.appendChild(C.el('p', 'dim', T('Only those who may view visitors can open the log.')));
     end
     else
     begin
@@ -321,15 +321,15 @@ var
       if Truthy(G['local']) then List.appendChild(C.el('li', 'good', T('This network: never blocked or limited.')))
       else if Truthy(G['allowed']) then List.appendChild(C.el('li', 'good', T('On the allowed list (Settings, allowed_ips): never blocked or limited.')));
       if Truthy(G['crawler']) then
-        List.appendChild(C.el('li', 'good', T('A published crawler, by the addresses its company publishes or its name pointing back to the address: never limited or blocked by the guard.')));
+        List.appendChild(C.el('li', 'good', T('This is a published crawler: its company publishes this address, or its name points back to the address. The guard never limits or blocks it.')));
       X := TJSObject(G['block']);
       if Truthy(X) and Truthy(X['active']) then
       begin
-        if Truthy(X['for_good']) then List.appendChild(C.el('li', 'bad', T('Blocked for good: %s (%s).', X['reason'], DateTimeText(X['when']))))
+        if Truthy(X['for_good']) then List.appendChild(C.el('li', 'bad', T('Blocked permanently: %s (%s).', X['reason'], DateTimeText(X['when']))))
         else List.appendChild(C.el('li', 'bad', T('Blocked until %s: %s. Blocked %d times so far.', DateTimeText(X['until']), X['reason'], X['times'])));
       end
       else if Truthy(X) then
-        List.appendChild(C.el('li', '', T('Not blocked now. Last block: %s, over since %s; blocked %d times so far.', X['reason'], DateTimeText(X['until']), X['times'])))
+        List.appendChild(C.el('li', '', T('Not blocked now. Last block: %s, ended %s; blocked %d times so far.', X['reason'], DateTimeText(X['until']), X['times'])))
       else
         List.appendChild(C.el('li', '', T('Not blocked, and never has been.')));
       // what AbuseIPDB said when the site looked it up (unit SiteAbuse)

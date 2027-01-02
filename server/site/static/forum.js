@@ -77,7 +77,7 @@ rtl.module("ForumPage",["System"],function () {
           Kind = Found["1"].toLowerCase()}
          else Kind = "";
         if ((Kind === "") && (new RegExp("^image\\/(png|jpeg|gif|webp)$")).test("" + AFile["type"])) return "";
-        if (Kinds.indexOf(Kind) < 0) return window.t("%s is not a kind of file accepted here.",$impl.TextOr(AFile["name"],""));
+        if (Kinds.indexOf(Kind) < 0) return window.t("%s cannot be uploaded: this kind of file is not accepted here.",$impl.TextOr(AFile["name"],""));
         if (Number(AFile["size"]) > (Most * 1024 * 1024)) return window.t("%s is too big: files can be %d MB at most here.",$impl.TextOr(AFile["name"],""),Most);
         Result = "";
         return Result;

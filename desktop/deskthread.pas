@@ -11,6 +11,11 @@ uses
 type
   TLinkEvent = procedure(const Link: string) of object;
   TPictureEvent = procedure(const URL: string; Destination: TStream; var Handled: boolean) of object;
+  { /msg in the thread's box: who to write to, and the words for them. }
+  TConversationEvent = procedure(const Who, Words: string) of object;
+  { A command in the thread's box that leads elsewhere (Go, a page's
+    address), and what it said. }
+  TCommandEvent = procedure(const Info, Go: string) of object;
 
   TThreadFrame = class(TFrame)
     NoticeBar: TInfoBar;
@@ -27,6 +32,9 @@ type
     AttachButton: TButton;
     CodeButton: TButton;
     FileExpiryBox: TComboBox;
+    NotePanel: TPanel;
+    NoteText: TMemo;
+    NoteCloseButton: TButton;
     AttachRow: TInkLabel;
     EditLabel: TLabel;
     OpenDialog1: TOpenDialog;
@@ -50,6 +58,7 @@ type
     procedure CopyLinkItemClick(Sender: TObject);
     procedure EditItemClick(Sender: TObject);
     procedure DeleteItemClick(Sender: TObject);
+    procedure NoteCloseButtonClick(Sender: TObject);
   private
     Generation, Uploading: integer;
     Sending: boolean;
@@ -70,11 +79,15 @@ type
     MenuId, EditingId, ReplyBase: integer;
     RetryRoot, RetryEpoch: integer;
     DraftBeforeEdit: string;
+    Drafts: TStringList;   // what was typed and not sent, by thread (line ends as #1)
     DropTarget: TCrossDragDropTarget;
     FOnClose: TNotifyEvent;
     FOnConnectionAnswer: TInfoBarAnswerEvent;
     FOnLink: TLinkEvent;
     FOnPicture: TPictureEvent;
+    FOnConversation: TConversationEvent;
+    FOnTrouble: TLinkEvent;
+    FOnCommand: TCommandEvent;
     function GetSyncId: integer;
     function FindMessage(Id: integer): TJSONObject;
     function MenuMessage: TJSONObject;
@@ -83,8 +96,12 @@ type
     procedure Render(Follow: boolean; OldY: integer);
     procedure AppendMessage(Msg: TJSONObject; Follows: boolean);
     procedure StopEdit;
+    procedure KeepDraft;
     procedure ShowAttached;
     procedure AttachFile(const FileName: string);
+    procedure AttachData(const AName: string; Data: TStream);
+    function PasteFiles: boolean;
+    procedure HideNote;
     procedure ReplyDropFiles(Sender: TObject; Files: TStrings; X, Y: integer);
     procedure DropError(Sender: TObject; const Message: string);
     procedure ReactTo(Id: integer; const Reaction: string);
@@ -96,6 +113,13 @@ type
     procedure OpenThread(ARootId: integer);
     procedure ClearThread;
     procedure ResetRequests;
+    { Takes a thread's draft away, its words being sent, unless it was
+      changed since. }
+    procedure DropDraft(AId: integer; const Words: string);
+    { Another account: nothing typed in this one is kept. }
+    procedure ForgetDrafts;
+    { What Who wrote folds away, or comes back. }
+    procedure SetIgnored(const Who: string; Ignored: boolean);
     procedure Refresh; reintroduce;
     procedure MergeSync(Answer: TJSONObject);
     { The colors again, after the system's theme changed. }
@@ -108,6 +132,10 @@ type
     property OnClose: TNotifyEvent read FOnClose write FOnClose;
     property OnLink: TLinkEvent read FOnLink write FOnLink;
     property OnPicture: TPictureEvent read FOnPicture write FOnPicture;
+    property OnConversation: TConversationEvent read FOnConversation write FOnConversation;
+    property OnCommand: TCommandEvent read FOnCommand write FOnCommand;
+    { Something went wrong with a reply after its thread was closed. }
+    property OnTrouble: TLinkEvent read FOnTrouble write FOnTrouble;
   end;
 
 implementation
@@ -124,6 +152,7 @@ begin
   Shown := TJSONArray.Create;
   Previews := TPreviewState.Create;
   Attached := TJSONArray.Create;
+  Drafts := TStringList.Create;
   ReplyBase := ReplyPanel.Height;
   DropTarget := TCrossDragDropTarget.Create(Self);
   DropTarget.AcceptedFormats := [cdfFiles];
@@ -151,6 +180,7 @@ begin
   FReactions.Free;
   Previews.Free;
   Attached.Free;
+  Drafts.Free;
   inherited Destroy;
 end;
 
@@ -188,9 +218,11 @@ end;
 
 procedure TThreadFrame.ClearThread;
 begin
+  KeepDraft;
   ResetRequests;
   NoticeBar.Hide;
   NoticeToast.Hide;
+  HideNote;
   FRootId := 0;
   FRoom := '';
   MenuId := 0;
@@ -204,10 +236,59 @@ begin
   Replies.Clear;
 end;
 
+{ What was typed here waits for the thread to be opened again, as a
+  channel's draft does.  While a message is edited, the draft is the one
+  put aside. }
+procedure TThreadFrame.KeepDraft;
+var
+  Words: string;
+begin
+  if FRootId = 0 then
+    Exit;
+  Words := ReplyBox.Text;
+  if EditingId > 0 then
+    Words := DraftBeforeEdit;
+  Drafts.Values[IntToStr(FRootId)] := StringReplace(Words, LineEnding, #1, [rfReplaceAll]);
+end;
+
+procedure TThreadFrame.DropDraft(AId: integer; const Words: string);
+begin
+  if Drafts.Values[IntToStr(AId)] = StringReplace(Words, LineEnding, #1, [rfReplaceAll]) then
+    Drafts.Values[IntToStr(AId)] := '';
+  // opened again, with that draft in its box
+  if (FRootId = AId) and (EditingId = 0) and (ReplyBox.Text = Words) then
+    ReplyBox.Clear;
+end;
+
+procedure TThreadFrame.ForgetDrafts;
+begin
+  Drafts.Clear;
+end;
+
+procedure TThreadFrame.SetIgnored(const Who: string; Ignored: boolean);
+begin
+  if (Shown.Count > 0) and MarkIgnored(Shown, Who, Ignored) then
+    Render(False, Replies.ScrollY);
+end;
+
+procedure TThreadFrame.HideNote;
+begin
+  NotePanel.Visible := False;
+  NoteText.Clear;
+end;
+
+procedure TThreadFrame.NoteCloseButtonClick(Sender: TObject);
+begin
+  HideNote;
+  if ReplyBox.CanFocus then
+    ReplyBox.SetFocus;
+end;
+
+{ Answers still on the way are dropped by their tag; a reply's own is let
+  through, since it says whether the draft kept here was sent. }
 procedure TThreadFrame.ResetRequests;
 begin
   Inc(Generation);
-  ApiForgetReceiver(Self);
   Sending := False;
   Uploading := 0;
   UpdateBusy;
@@ -225,6 +306,8 @@ begin
   begin
     ClearThread;
     FRootId := AId;
+    ReplyBox.Text := StringReplace(Drafts.Values[IntToStr(AId)], #1, LineEnding, [rfReplaceAll]);
+    ReplyBox.SelStart := UTF8Length(ReplyBox.Text);
   end;
   ApiGetAsync('/api/thread?' + Query(['id', IntToStr(AId)]), @ThreadDone, Generation, 'thread');
 end;
@@ -309,17 +392,17 @@ end;
 
 procedure TThreadFrame.AppendMessage(Msg: TJSONObject; Follows: boolean);
 var
-  Back: TColor;
   CopyMsg: TJSONObject;
+  Html: string;
 begin
-  Back := clNone;
-  if Msg.Get('mentions_me', False) then
-    Back := Mix(Replies.Color, clHighlight, 0.18);
   // The count below replaces the root's link to this same thread.
   CopyMsg := Msg.Clone as TJSONObject;
   try
     CopyMsg.Integers['replies'] := 0;
-    Replies.AppendBlock(MessageHtml(CopyMsg, Follows, Previews.IsOpen(Msg), Previews.FocusId = Msg.Get('id', 0)), itfHTML, Back);
+    Html := MessageHtml(CopyMsg, Follows, Previews.IsOpen(Msg), Previews.FocusId = Msg.Get('id', 0), True);
+    if Msg.Get('mentions_me', False) then
+      Html := MentionHtml(Html, FMyName);
+    Replies.AppendBlock(Html, itfHTML, clNone);
   finally
     CopyMsg.Free;
   end;
@@ -468,7 +551,7 @@ begin
   EditingId := MenuId;
   ReplyBox.Text := MenuMessage.Get('body', '');
   ReplyBox.SelStart := UTF8Length(ReplyBox.Text);
-  EditLabel.Caption := 'Editing your message. Esc stops.';
+  EditLabel.Caption := 'Editing your message. Press Esc to cancel.';
   EditLabel.Visible := True;
   ReplyPanel.Height := ReplyBase + AttachRow.Height + EditLabel.Height;
   ReplyButton.Caption := 'Save';
@@ -547,6 +630,15 @@ begin
       Render(False, OldY);
     end;
   end
+  else if LinkName.StartsWith('ignored:') then
+  begin
+    Msg := FindMessage(StrToIntDef(Copy(LinkName, 9, MaxInt), 0));
+    if Msg <> nil then
+    begin
+      Msg.Booleans['ignored'] := False;
+      Render(False, Replies.ScrollY);
+    end;
+  end
   else if LinkName.StartsWith('react:') then
   begin
     Emoji := ReactionOfLink(Shown, LinkName, Id);
@@ -621,6 +713,8 @@ begin
       CloseButtonClick(Sender);
     Exit;
   end;
+  if IsPasteKey(Key, Shift) and PasteFiles then
+    Key := 0;
   if Key <> 13 then
     Exit;
   Key := 0;
@@ -647,21 +741,50 @@ begin
 end;
 
 procedure TThreadFrame.ReplyButtonClick(Sender: TObject);
+var
+  Who, Words: string;
 begin
   if not FAccountReady or Sending or (Uploading > 0) or (FRoom = '') then Exit;
   if (FRootId = 0) or ((Trim(ReplyBox.Text) = '') and ((Attached.Count = 0) or (EditingId > 0))) then Exit;
+  HideNote;
+  if (EditingId = 0) and ConversationCommand(ReplyBox.Text, Who, Words) then
+  begin
+    if Who = '' then
+      NoticeBar.Show('Use: /msg name text', mtInformation, [], 'action')
+    else if Assigned(FOnConversation) then
+      FOnConversation(Who, Words);
+    Exit;
+  end;
   Sending := True;
   SentEdit := EditingId;
   UpdateBusy;
   if EditingId > 0 then
     ApiPostAsync('/api/edit', ['id', IntToStr(EditingId), 'body', ReplyBox.Text], @SendDone, Generation)
   else
-    ApiPostAsync('/api/post', ['room', FRoom, 'parent', IntToStr(FRootId), 'body', ReplyBox.Text, 'files', AttachedTokens(Attached)], @SendDone, Generation);
+    ApiPostAsync('/api/post', ['room', FRoom, 'parent', IntToStr(FRootId), 'body', ReplyBox.Text, 'files', AttachedTokens(Attached)], @SendDone, Generation, '',
+      IntToStr(FRootId) + '=' + ReplyBox.Text);
 end;
 
 procedure TThreadFrame.SendDone(Job: TApiJob);
+var
+  Answer: TJSONObject;
+  Info, Go: string;
+  I: integer;
 begin
-  if Job.Tag <> Generation then Exit;
+  if Job.Tag <> Generation then
+  begin
+    // the thread was closed meanwhile: its draft goes once it is sent
+    if Job.Context = '' then
+      Exit;
+    if Job.Error = '' then
+    begin
+      I := Pos('=', Job.Context);
+      DropDraft(StrToIntDef(Copy(Job.Context, 1, I - 1), 0), Copy(Job.Context, I + 1, MaxInt));
+    end
+    else if not Job.ErrorHandled and Assigned(FOnTrouble) then
+      FOnTrouble('The reply was not sent. Your text is still in its thread. ' + Job.Error);
+    Exit;
+  end;
   Sending := False;
   UpdateBusy;
   if Job.Error <> '' then
@@ -684,6 +807,27 @@ begin
     ShowAttached;
   end;
   NoticeBar.Hide('send');
+  Info := '';
+  Go := '';
+  if SentEdit = 0 then
+  begin
+    Answer := Job.ObjectJSON;
+    try
+      Info := Answer.Get('info', '');
+      Go := Answer.Get('go', '');
+    finally
+      Answer.Free;
+    end;
+  end;
+  if (Go <> '') and Assigned(FOnCommand) then
+  begin
+    // the thread may close now
+    FOnCommand(Info, Go);
+    Exit;
+  end;
+  // what a command answers is for this member only (/help, /whois...)
+  if Info <> '' then
+    ShowNote(NotePanel, NoteText, ReplyPanel, Info, ClientHeight);
   Refresh;
 end;
 
@@ -719,22 +863,63 @@ procedure TThreadFrame.AttachFile(const FileName: string);
 var
   Data: TBytesStream;
 begin
-  if not FAccountReady or Sending then Exit;
-  if (FRootId = 0) or (EditingId > 0) then
-    Exit;
   Data := TBytesStream.Create;
   try
     try
       Data.LoadFromFile(FileName);
-      ApiUploadAsync(ExtractFileName(FileName), Data, False, False, ExpiryValue(FileExpiryBox.ItemIndex), '', @UploadDone, Generation);
-      Inc(Uploading);
-      UpdateBusy;
+      AttachData(ExtractFileName(FileName), Data);
     except
       on E: Exception do
         if not ApiErrorHandled(E) then NoticeBar.Show(E.Message, mtError, [], 'attachfile');
     end;
   finally
     Data.Free;
+  end;
+end;
+
+procedure TThreadFrame.AttachData(const AName: string; Data: TStream);
+begin
+  if not FAccountReady or Sending or (FRootId = 0) then Exit;
+  if EditingId > 0 then
+  begin
+    NoticeToast.Show('A file cannot be added to a message that is being edited.');
+    Exit;
+  end;
+  ApiUploadAsync(AName, Data, False, False, ExpiryValue(FileExpiryBox.ItemIndex), '', @UploadDone, Generation);
+  Inc(Uploading);
+  UpdateBusy;
+end;
+
+{ Files or a picture on the clipboard go with the reply.  False when it holds
+  neither, or text: the box pastes that itself. }
+function TThreadFrame.PasteFiles: boolean;
+var
+  Paths: TStringList;
+  Picture: TBytesStream;
+  Path, PictureName: string;
+begin
+  Result := False;
+  Picture := nil;
+  Paths := TStringList.Create;
+  try
+    try
+      Result := PastedFiles(Paths);
+      for Path in Paths do
+        AttachFile(Path);
+      if not Result then
+      begin
+        Picture := PastedPicture(PictureName);
+        Result := Picture <> nil;
+        if Result then
+          AttachData(PictureName, Picture);
+      end;
+    except
+      on E: Exception do
+        if not ApiErrorHandled(E) then NoticeBar.Show('That could not be pasted: ' + E.Message, mtError, [], 'attachfile');
+    end;
+  finally
+    Picture.Free;
+    Paths.Free;
   end;
 end;
 

@@ -1,8 +1,8 @@
 # The Exedra API
 
 Everything the web page does goes through this API, so an app, a desktop
-client or a bot can do the same. Answers are JSON unless they say
-otherwise; refusals are plain text with a 4xx code, in words a person can
+client or a bot can do the same. Answers are JSON unless this page says
+otherwise. Refusals are plain text with a 4xx code, in words a person can
 read.
 
 ## Signing in
@@ -31,26 +31,26 @@ the salt. A rename keeps the previous salt so the password keeps working.
 | `GET /api/me` | | name, key_name (the stable identity for locked messages), roles, banned, can (site permissions), avatar, away, files (scripts and styles of parts only some members may use; the page loads them) |
 
 A web page gets a cookie. An app sends `app=<a name for the device>` and
-gets a token instead, good for a year. Send it on every request:
+gets a token instead, valid for a year. Send it on every request:
 
     Authorization: Bearer <token>
 
-Signing in with GitHub, GitLab and the others from an app: `GET
-/api/providers` lists what the site offers (`name`, `title`). The app
-listens on a port of 127.0.0.1, makes up a random `state` (16 to 64
-letters and digits) and opens
+Signing in with GitHub, GitLab and the others from an app:
+`GET /api/providers` lists what the site offers (`name`, `title`). The app
+listens on a port of 127.0.0.1, makes up a random `state` (16 to 64 letters
+and digits) and opens
 `/signin-with/<name>?app=<its name>&port=<port>&state=<state>` in the
-browser. When the provider has answered, a page of the site names the
-app and the account and asks the member to allow it or cancel; the answer
-is a form the site takes only from its own page. Allowed, the browser is
-sent to `http://127.0.0.1:<port>/?grant=<code>&state=<state>`; otherwise
+browser. When the provider has answered, a page of the site names the app
+and the account and asks the member to allow it or cancel. The member
+answers with a form that the site accepts only from its own page. If the
+member allows it, the browser is sent to
+`http://127.0.0.1:<port>/?grant=<code>&state=<state>`. Otherwise it is sent
 to `?failed=1` (the member said no, or the sign-in did not go through) or
-`?failed=closed` (new accounts are closed), each with the state.
-The app takes only an answer that carries its own state. `POST
-/api/grant` with that `code` and the `state`, within two minutes and
-once, answers the app token. A
-member already signed in on the web links the login to their account
-and the app gets that account.
+`?failed=closed` (new accounts are closed), each with the state. The app
+must accept only an answer that carries its own state. It then sends
+`POST /api/grant` with that `code` and the `state`, and the answer is the
+app token. This works once, within two minutes. A member already signed in
+on the web links the login to their account and the app gets that account.
 
 Members can also make tokens for bots on their profile page (`GET/POST
 /api/tokens`). A bot is an ordinary account; an admin can give it the
@@ -64,9 +64,10 @@ Members can also make tokens for bots on their profile page (`GET/POST
    knows which channel this client shows.
 3. Send any text every 25 seconds, or the server closes the connection
    after 90.
-4. When a ring arrives, ask `/api/sync`. A ring says what changed, not
-   what it says; the one exception is a new message, which rides along as
-   `m` on its `room` ring to the pages of members who may read it:
+4. The messages the server sends on this connection are called rings. When
+   one arrives, ask `/api/sync`. A ring says what changed but leaves out the
+   content. The one exception is a new message: members who may read it get
+   it as `m` in the `room` ring. The rings are:
 
 | Ring | Meaning |
 |---|---|
@@ -93,14 +94,14 @@ when a newer `rev` arrives. `read` marks the channel read up to a message id.
 | Request | Notes |
 |---|---|
 | `GET /api/rooms` | the member's followed channels (public channels for guests) |
-| `GET /api/room?slug=` | one channel: kind, topic, owner, private, following, policy (`all`, `readonly`: some start messages and anyone replies, `closed`: only they write at all, or `owner`), can_start, can_reply, why_not, as_sent (true where nobody changes or deletes a message once it is sent), can (what this member may do there), and whatever units added on top put there; opening a channel makes it the one `/` brings the member back to |
+| `GET /api/room?slug=` | one channel: kind, topic, owner, private, following, policy (`all`, `readonly`: some members start messages and anyone replies, `closed`: only those members write at all, or `owner`), can_start, can_reply, why_not, as_sent (true where nobody changes or deletes a message once it is sent), can (what this member may do there), and anything that added units put there; opening a channel makes it the one `/` brings the member back to |
 | `GET /api/room/members?room=` | a private channel's members, or who holds a role in a public one: name, avatar, roles, owner, `away`, and `online` (seen on some page in the last two minutes) |
 | `GET /api/room/people?room=` | who is in the IRC channel that a relayed channel shows: `count` (-1 while not known) and `people`, each with `name` and `rank` (`operator`, `voice` or empty), operators first. A visitor gets the count alone. 404 for any other channel |
 | `POST /api/room/create` | slug, topic, private (1 or 0) |
 | `POST /api/follow` | room, on (1 or 0); off is leaving the channel |
 | `POST /api/follow/notify` | room, mode: `all`, `mentions` or `none`. How much a followed channel may bother the member. Silenced (`none`) means no push and no mail about mentions there, and the page shows no badge; `mentions` shows the mention badge alone. The sidebar carries each room's `notify`. |
-| `POST /api/room/delete` | slug: a private channel, by a member in it who holds the room permission `delete-channel` (its owner does); everything in it goes and its members get the ring `gone`. A public channel is refused. |
-| `POST /api/admin/channel/delete` | slug: a public channel, by someone with `manage-channels`; everything in it goes and its members get the ring `gone`. A private channel is refused here. |
+| `POST /api/room/delete` | slug: a private channel, by a member in it who holds the room permission `delete-channel` (its owner does); everything in it is deleted and its members get the ring `gone`. A public channel is refused. |
+| `POST /api/admin/channel/delete` | slug: a public channel, by someone with `manage-channels`; everything in it is deleted and its members get the ring `gone`. A private channel is refused here. |
 | `POST /api/topic` | room, topic |
 | `POST /api/typing` | room |
 | `GET /api/messages?room=&before=` | 50 messages, newest first, before an id |
@@ -115,66 +116,68 @@ when a newer `rev` arrives. `read` marks the channel read up to a message id.
 | `POST /api/pin` | id |
 | `GET /api/commands` | the slash commands, for suggestions: name, usage (how it is typed, ` - `, a sentence) and anywhere (it needs no channel, so it also works in a private conversation) |
 
-A message may answer another: `re` of `POST /api/post` names a message
-still there, of the same channel for a message in the channel, of the same
-thread (its first message or a reply) for a reply; anything else is
-refused with 404. Wherever messages are given, one that answers another
-carries `re`: `id`, `gone` (the answered message was deleted since), and
-unless it is gone `from` (its author) and `text` (how it starts, at most
-140 bytes of plain text; a file's name when it has no words), as they are
-when the messages are read. A private message's `re` has the same `id`,
-`from` and `text`, written by its sender (see below).
+A message may answer another: `re` of `POST /api/post` names a message that
+still exists. A message in the channel can answer one in the same channel. A
+reply in a thread can answer one in the same thread (its first message or a
+reply). Anything else is refused with 404. Wherever messages are given, one
+that answers another carries `re`. It holds `id`, `gone` (the answered
+message was deleted since) and, unless it is gone, `from` (its author) and
+`text` (how it starts, at most 140 bytes of plain text; a file's name when
+it has no words). These show the answered message as it is at the moment of
+reading. A private message's `re` has the same `id`, `from` and `text`,
+written by its sender (see below).
 
-An answer counts as a mention of the answered message's author, and a
-reply in a thread as a mention of the member who started the thread, as
-if the message named them with `@`: the room's `mentions` count, the
-message's `mentions_me`, the push, the mail about missed messages. The
-same things turn it off: the channel's `notify`, ignoring the sender.
-Nobody is told of their own message, a bot is not, and neither is a member
-who can no longer read the channel. A thread's other repliers are not
-told: only its starter, and whoever the reply answers or names.
+An answer counts as a mention of the answered message's author, and a reply
+in a thread as a mention of the member who started the thread, as if the
+message named them with `@`. It counts in the room's `mentions`, the
+message's `mentions_me`, the push and the mail about missed messages. The
+channel's `notify` and ignoring the sender turn it off, as they do for other
+mentions. Nobody is notified of their own message. A bot is not notified,
+and neither is a member who can no longer read the channel. A reply in a
+thread notifies only the member who started the thread and whoever the reply
+answers or names, not the others who replied.
 
 A reaction is an emoji, sent and answered as its text (it used to be a
-number, 0 to 5). The site offers two lists of them, which its admin
-changes under **Settings**, group **Reactions**, and which `GET /api/me`
-gives a member as `reactions`: `shown`, the few a client shows at once,
-and `more`, the rest. Putting one on takes an emoji from those lists, or
-the answer is 400; taking one's own back works for any emoji, so one the
-site has stopped offering still shows under its message and still comes
-off. A message's `reactions` is a list of `r` (the emoji), `n` (how many
-members) and `mine`. The names are not sent with it: a client asks
+number, 0 to 5). The site offers two lists of them, which its admin changes
+under **Settings**, group **Reactions**, and which `GET /api/me` gives a
+member as `reactions`: `shown`, the few a client shows at once, and `more`,
+the rest. A member can add only an emoji from those lists; for any other the
+answer is 400. They can take back their own reaction whatever the emoji is,
+so one the site has stopped offering still shows under its message and can
+still be removed. A message's `reactions` is a list of `r` (the emoji), `n`
+(how many members) and `mine`. The names are not sent with it: a client asks
 `/api/reacted` when someone wants to see them.
 
 A message has `id, room, parent, uid, name, avatar, badge, at, edited,
-deleted, pinned, replies, last_reply, rev, mentions_me, ignored, body,
-html, reactions, files`, and `preview` when the first web link in it has
-been looked at: `url, title, description, image, site` (the last three may
-be empty). The server fetches the page after the message is posted or
-edited and then gives the message a new `rev`, so it comes through the
-usual refresh a moment later; a page is kept by address for a week. Show
-it folded to one line and load the picture only when a reader opens it.
-The admin setting `link_previews` turns the fetching off. `html` is made on the server with members' own
-HTML escaped; `body` is what they typed (Markdown).
+deleted, pinned, replies, last_reply, rev, mentions_me, ignored, body, html,
+reactions, files`, and `preview` when the first web link in it has been
+looked at: `url, title, description, image, site` (the last three may be
+empty). The server fetches the page after the message is posted or edited
+and then gives the message a new `rev`, so it comes through the usual
+refresh a moment later; what it found at an address is kept for a week. Show
+it folded to one line and load the picture only when a reader opens it. The
+admin setting `link_previews` turns the fetching off. `html` is made on the
+server with members' own HTML escaped; `body` is what they typed (Markdown).
 
-Slash commands are posted like messages: `/join`, `/part`, `/away`,
-`/back`, `/whois`, `/names`, `/invite`, `/kick`, `/op`, `/deop`, `/mute`,
-`/unmute`, `/ban`, `/unban`, `/ignore`, `/unignore`, `/topic`, `/me`,
-`/help`, plus any that units added on top register. `/msg` is the
-client's job: it picks plain or locked for the conversation. `/help name`
-answers with that one command's line. A line whose first word is no
-command (`/usr/local/bin`, `/shrug`) is an ordinary message, posted as it
-is. A command's answer comes in the language of the request.
+Slash commands are posted like messages: `/join`, `/part`, `/away`, `/back`,
+`/whois`, `/names`, `/invite`, `/kick`, `/op`, `/deop`, `/mute`, `/unmute`,
+`/ban`, `/unban`, `/ignore`, `/unignore`, `/topic`, `/me`, `/help`, plus any
+that added units register. `/msg` is the client's job: it picks plain or
+locked for the conversation. `/help name` answers with that one command's
+line. A line whose first word is not a command (`/usr/local/bin`, `/shrug`)
+is an ordinary message, posted as it is. A command's answer comes in the
+language of the request.
 
-In a private conversation the client decides, since the words may be
-sealed. Words that begin with `/me ` are sent as the message they are and
-shown as an action, the sender's name and then the words, by whoever
-shows them (the `html` of an unlocked one already reads so, and IRC gets
-an ACTION). Another line whose first word is a command of
-`GET /api/commands` goes to `POST /api/post` with no `room`, and `info`
-answers the member alone: a command marked `anywhere` runs, any other is
-said to be for channels. Nothing is posted without a room. A line that
-names no command is an ordinary message, sent as any other. A summary of
-a message (a notification, a quote of it) gives an action as it is shown:
+In a private conversation the client handles commands, since the words may
+be sealed. Words that begin with `/me ` are sent unchanged as a message. The
+client that displays them shows an action: the sender's name and then the
+words (the `html` of an unlocked one already reads so, and IRC gets an
+ACTION). Another line whose first word is a command of `GET /api/commands`
+goes to `POST /api/post` with no `room`, and `info` answers the member
+alone: a command marked `anywhere` runs, and for any other `info` says that
+it is for channels. Nothing is posted without a room. A line that names no
+command is an ordinary message and is sent like any other. A summary of a
+message (a notification, a quote of it) gives an action as it is shown:
 `Ann waves`, never the `/me`.
 
 ## Files
@@ -182,39 +185,40 @@ a message (a notification, a quote of it) gives an action as it is shown:
 `POST /api/upload` (multipart: file, expire = hour, day, week, once or
 empty, sealed = 1 for an encrypted private file, avatar = 1). Answers a
 token to send in `files` with the message. Files download from
-`/f/<token>/<name>`. A file in a message goes to whoever may read that
-message: anyone for a public channel or a bench, the members of a private
-channel, the two members of a private conversation. Until it is in a
-message it goes to its sender only. Send the token or the cookie with the
+`/f/<token>/<name>`. Whoever may read a message may download its files:
+anyone for a public channel or a bench, the members of a private channel,
+the two members of a private conversation. Until a file is in a message,
+only its sender may download it. Send the token or the cookie with the
 download; anyone else gets 404. Avatars and channel icons are open to all.
 
-With the admin setting `scan_files` on, every upload is scanned with
-ClamAV before it is kept, the wiki's and the forum's too. A sealed file
-is scanned as well, though the scanner sees only its encrypted bytes: the
-server cannot tell a real one from a plain file marked sealed. A sealed
-file can only be sent with a locked private message, and downloads only
-as `application/octet-stream`. A
-finding answers `422` with the words to show. A scanner that cannot run
-answers `503` when `scan_unavailable=refuse`, and the file is kept when
-it is `allow`.
+With the admin setting `scan_files` on, every upload is scanned with ClamAV
+before it is kept, the wiki's and the forum's too. A sealed file is scanned
+as well, though the scanner sees only its encrypted bytes: the server cannot
+tell a real one from a plain file marked sealed. A sealed file can only be
+sent with a locked private message, and downloads only as
+`application/octet-stream`. If the scanner finds something, the answer is
+`422` with the words to show. If the scanner cannot run,
+`scan_unavailable=refuse` makes the answer `503`, and with `allow` the file
+is kept.
 
 ## Private messages
 
-Encrypted on the device. Each member has an ECDH P-256 key pair; the
-public half is on the server (`GET /api/key?name=`), the private half
-only wrapped. The key between two members is HKDF-SHA256 over their ECDH
-secret (salt 32 zero bytes, info `beginend private message`), used with
-AES-GCM; the additional data is `from>to`, both stable key names in lowercase.
-Use `key_name` from `/api/me` and `/api/key?name=` for those identities, and
-`from_key_name` from each message when opening it. These names stay fixed
-when an account is renamed, so old locked messages remain readable. On a
-server without these fields, use the displayed names.
+Locked messages are encrypted on the device. Each member has an ECDH P-256
+key pair. The public half is on the server (`GET /api/key?name=`); the
+server has the private half only in wrapped form. The key between two
+members is HKDF-SHA256 over their ECDH secret (salt 32 zero bytes, info
+`beginend private message`), used with AES-GCM; the additional data is
+`from>to`, both stable key names in lowercase. Use `key_name` from `/api/me`
+and `/api/key?name=` for those identities, and `from_key_name` from each
+message when opening it. These names stay fixed when an account is renamed,
+so old locked messages remain readable. On a server without these fields,
+use the displayed names.
 
 | Request | Notes |
 |---|---|
 | `GET /api/dm?with=&after=&before=` | the newest 100 at first, then newer than `after` or older than `before` |
 | `POST /api/dm` | to, iv, data, files (sealed uploads) |
-| `POST /api/dm/delete` | `with`: this member's copy of the whole conversation goes, the other keeps theirs. `id`: one message this member sent goes from both sides, with its files; both members get the ring `{"t":"dm","from":name,"deleted":id}`. |
+| `POST /api/dm/delete` | `with`: this member's copy of the whole conversation is deleted, and the other member keeps theirs. `id`: one message this member sent is deleted on both sides, with its files; both members get the ring `{"t":"dm","from":name,"deleted":id}`. |
 | `POST /api/dm/edit` | id, data, and iv when the conversation is locked: one of the member's own messages, written again; both members get the ring `{"t":"dm","from":name,"edited":id}` |
 | `POST /api/dm/react` | id, r (an emoji, as for `/api/react`): puts the member's reaction on the message, or takes it off; either side may, locked or not; both get the `edited` ring |
 | `GET /api/dm/reacted?id=&r=` | who put the emoji r on the message, `names` and `more` as `/api/reacted` gives them; for the two members of the conversation |
@@ -233,22 +237,22 @@ with `peek=1` (a page nobody is looking at); `read=id` says the member has
 now seen everything up to that message.
 
 Read receipts: where they apply, each conversation in `dms` of `/api/sync`
-carries `seen`, the id up to which the other member has read, so the
-newest of one's own messages at or below it is the last one they read. The
-ring `dmseen` brings a new value live. `dms` holds the 40 newest
-conversations; `GET /api/key?name=` carries the same `seen` for the
-conversation with that member, however old, under the same rule. The site's setting "Private
-conversations: read receipts" says who has them: `off` nobody, `always`
-everybody, or each member as they choose (`members choose (on)`,
-the default, and `members choose (off)`). Where members choose,
-`/api/me` carries `read_receipts` (true or false, this member's choice or
-the site's start) and `POST /api/dm/receipts` (on: 1 or 0) sets it. The
-rule goes both ways: a member with receipts off does not show their
-reading and does not see anyone else's, so `seen` is there only between two
-members who both have them on. It is never given to a member the reader
-ignores, and where it does not apply the field and the ring do not exist.
-Locked conversations have them too: the server knows which message was
-read, not what it says.
+carries `seen`, the id up to which the other member has read, so the newest
+message this member sent with an id at or below `seen` is the last one the
+other has read. The ring `dmseen` brings a new value live. `dms` holds the
+40 newest conversations; `GET /api/key?name=` carries the same `seen` for
+the conversation with that member, however old, under the same rule. The
+site's setting "Private conversations: read receipts" says who has them:
+`off` nobody, `always` everybody, or each member as they choose
+(`members choose (on)`, the default, and `members choose (off)`). Where
+members choose, `/api/me` carries `read_receipts` (true or false, this
+member's choice or the site's start) and `POST /api/dm/receipts` (on: 1 or
+0) sets it. The rule goes both ways: a member with receipts off does not
+show their reading and does not see anyone else's, so `seen` is there only
+between two members who both have them on. It is never given to a member the
+reader ignores, and where it does not apply the field and the ring do not
+exist. Locked conversations have them too: the server knows which message
+was read, not what it says.
 
 A message's JSON (`data`, sealed or not) may hold `re`, the message it
 answers: `id`, `from` and `text` (its first 140 characters). The sender
@@ -257,9 +261,9 @@ wrote it, so show it as text and trust none of it.
 ## My IRC
 
 A member's own IRC client, with the module `myirc` on and the permission
-`use-irc`. Everything is the member's alone: someone else's network, window
-or line answers 404. What cannot be done now, such as writing while not
-connected, answers 409 with words.
+`use-irc`. Everything here belongs to one member: a request for someone
+else's network, window or line answers 404. A request that cannot be done
+now, such as writing while not connected, answers 409 with words.
 
 `/my-irc` opens it in the chat's page, and `/my-irc/12` the window with that
 id. `/api/me` names its script and style in `files` for a member who may use
@@ -269,7 +273,8 @@ it.
 |---|---|
 | `GET /api/myirc` | `nets_max`, `any_server`, `servers`, `reactions` and `networks`. Each network has its settings, `state` (`off`, `queued`, `connecting`, `on`, `waiting`), `status` in words, `me` (the nick in use), `account`, `certificate` and `buffers` |
 | `GET /api/myirc/lines?buffer=` | `lines` and `more`; with `before` or `after` a line's id, and `limit` up to 200 |
-| `GET /api/myirc/people?buffer=` | who is in the channel, with `rank` |
+| `GET /api/myirc/search?buffer=&q=` | `lines` with these words in them, newest first, 50 at a time, and `more`; `before` a line's id for older ones |
+| `GET /api/myirc/people?buffer=` | who is in the channel, with `rank`, and `away` for those who are |
 | `POST /api/myirc/network` | `id` (0 for a new one), `name`, `host`, `port`, `nick`, `alt`, `realname` |
 | `POST /api/myirc/network/active`, `/network/delete` | `id`, and `on` for the first |
 | `POST /api/myirc/login/keep`, `/login/forget` | `id`: log in with a certificate from now on, or stop |
@@ -281,10 +286,28 @@ it.
 
 A buffer is a window: `kind` is `server`, `channel` or `query`. A line has
 `id`, `at`, `kind` (`msg`, `action`, `notice`, `join`, `part`, `quit`,
-`kick`, `nick`, `topic`, `mode`, `info`, `error`), `nick`, `text`, `self`
+`kick`, `nick`, `topic`, `mode`, `info`, `whois`, `error`), `nick`, `text`, `self`
 and `mention`. Live pages get `{"t":"irc","do":"line"}` with the line,
 `{"do":"people"}` for a channel, and `{"do":"list"}` when the list is to be
 read again.
+
+`POST /api/myirc/say` takes these channel commands. Each works on the
+channel it is typed in, or on one named first.
+
+- `/ban`, `/unban`, `/kickban`, `/quiet` and `/unquiet` with a nick look up
+  the address that person connects from and act on that address. If the
+  network gives no address, they act on the nick. With a mask they use the
+  mask as it is typed; `/kickban` takes only a nick.
+- `/bans` and `/quiets` print the channel's lists.
+- `/quiet`, `/unquiet` and `/quiets` work only on networks that have that
+  mode (`+q`). On other networks the answer is 400.
+
+`/join` without a key uses the key saved from an earlier join.
+
+When the other person in a private conversation changes their nick, the
+conversation follows: the buffer keeps its `id` and gets the new `name`. If
+there is already a conversation under the new nick, the two stay separate.
+Being kicked from a channel or invited to one counts as a mention.
 
 ## Wiki pages and files
 
@@ -307,20 +330,21 @@ new entry. SVG pictures are checked for executable or external content.
 
 ## The reply that solved a topic, and names in forum posts
 
-`POST /api/forum/solved` takes `post` and `on` (1 or 0). Who started the
-topic, or a forum moderator, marks the reply that solved it. A topic has
-one such reply: marking another moves the mark, `on=0` takes it off. The
-first post cannot be marked. `GET /api/forum/topic?id=` gives the topic's
-`solved_post` (0 for none) and `may_solve` for the member asking, and the
-topic lists carry `solved_post` too. Hiding or deleting the marked reply
-takes the mark off.
+`POST /api/forum/solved` takes `post` and `on` (1 or 0). The member who
+started the topic, or a forum moderator, can mark the reply that solved it.
+A topic has one such reply: marking another moves the mark, and `on=0` takes
+it off. The first post cannot be marked. `GET /api/forum/topic?id=` gives
+the topic's `solved_post` (0 for none) and `may_solve` for the member
+asking, and the topic lists carry `solved_post` too. Hiding or deleting the
+marked reply takes the mark off.
 
 `@name` in a post links to that member, and the member gets a notice
 (`GET /api/notices`, kind `forum-mention`, with a link to the post) when
-they may read the post. One notice stands for a topic, the newest, and
-reading the topic marks it seen. A post tells ten members at most, and a
-changed post tells only who it names anew. `#name` links to the chat's
-public channel of that name on a site with the chat on.
+they may read the post. A member has one such notice for each topic, the
+newest, and reading the topic marks it seen. A post notifies ten members at
+most, and a changed post notifies only the members it did not name before.
+`#name` links to the chat's public channel of that name on a site with the
+chat on.
 
 ## Reactions on forum posts
 
@@ -332,16 +356,16 @@ public channel of that name on a site with the chat on.
 Each post of `GET /api/forum/topic?id=` carries `reactions`, a list of
 `r`, `n` and `mine` as on a chat message.
 
-Whoever may post in the forum may react to any post they can read, their
-own too. The emoji are the site's two lists less the ones the forum
-leaves out (**Settings**, group **Forum**); another is answered 400.
-One's own comes off whatever it is. On a locked topic only a moderator
-puts one on, and nobody does on a hidden post or topic (403); a member
-stopped from posting does neither. The names are for whoever may read the
-post, a visitor too where the board is open to visitors. A reaction is
-not a post: the topic's last post, its place on the board and what
-members have not read stay as they were. Posts deleted for good take
-their reactions with them.
+Whoever may post in the forum may react to any post they can read, their own
+too. The emoji are the site's two lists less the ones the forum leaves out
+(**Settings**, group **Forum**); any other is answered 400. Members can take
+back their own reaction whatever the emoji is. On a locked topic only a
+moderator can add one, and on a hidden post or topic nobody can (403). A
+member stopped from posting can neither add nor take back a reaction.
+Whoever may read the post may see the names, and so may a visitor where the
+board is open to visitors. A reaction is not a post: the topic's last post,
+its place on the board and what members have not read stay as they were.
+Posts deleted for good take their reactions with them.
 
 ## Following a forum topic
 
@@ -353,32 +377,31 @@ their reactions with them.
 For a member signed in, the `topic` of `GET /api/forum/topic?id=` carries
 `following`, true or false.
 
-A member follows a topic from the moment they start it or reply in it
-(their preference `forum_follow_posts`, on at first), or when they ask
-to. Stopping is remembered for that topic: writing in it again does not
-follow it again, asking does. Only a topic the member may read can be
-followed (404 otherwise).
+A member follows a topic from the moment they start it or reply in it (their
+preference `forum_follow_posts`, on at first), or when they ask to. Stopping
+is remembered for that topic: if the member writes in it again they do not
+follow it again, but if they ask to follow it they do. Only a topic the
+member may read can be followed (404 otherwise).
 
 When someone else replies, each follower who may read the reply gets a
-notice, one for a topic, the newest reply's (`GET /api/notices`, kind
-`forum`, with a link to the post); reading the topic marks it seen. On a
-site with mail, a follower with a confirmed address also gets a mail,
-unless they turned it off (preference `forum_reply_mail`): one for a
-topic, and no more about it until they have read it. Nothing is told
-about a hidden post or topic, a board the follower may not read, a reply
-from a member they ignore, or to a banned member.
+notice (`GET /api/notices`, kind `forum`, with a link to the post). There is
+one notice for a topic, about the newest reply, and reading the topic marks
+it seen. On a site with mail, a follower with a confirmed address also gets
+a mail, unless they turned it off (preference `forum_reply_mail`): one for a
+topic, and no more about it until they have read it. No notice or mail is
+sent about a hidden post or topic, a board the follower may not read or a
+reply from a member they ignore, and none is sent to a banned member.
 
 The same form sent to `POST /forum/follow` answers with a redirect to
 the topic's page (with `page`), or to `/forum/following` (with `list=1`
 or `all=1`): it is what the Follow button sends from a browser without
 scripts.
 
-Each mail carries two links that need no sign-in:
-`/forum/mail-off/<key>` stops following the topic and
-`/forum/mail-off/<key>/all` turns the forum's mail off for the member. A
-GET shows a page that asks; only a POST to the same address does it, as
-a mail program's one-click unsubscribe sends (the mail names the first
-in `List-Unsubscribe`).
+Each mail carries two links that need no sign-in: `/forum/mail-off/<key>`
+stops following the topic and `/forum/mail-off/<key>/all` turns the forum's
+mail off for the member. A GET shows a page that asks first. Only a POST to
+the same address does it. The one-click unsubscribe of a mail program sends
+such a POST (the mail names the first link in `List-Unsubscribe`).
 
 ## Members
 
@@ -386,13 +409,13 @@ in `List-Unsubscribe`).
 `POST /api/profile` (bio, links), `POST /api/ignore` (name, on).
 
 Also for a member's own account: `POST /api/keys` (the keys of an account
-that has none yet, as one made by signing in with a provider),
-`POST /api/prefs` (mail_notes, auto_away, and any preference `GET
-/api/me` lists in `prefs`, by its `name`, as 1 or 0), `POST /api/verify` (asks for
-the confirming mail again; with `email`, to another address while the
-first is unconfirmed), `GET /api/notes` (the latest unread mentions and
-private messages, each with its words on one line, Markdown left out; 401
-with nobody signed in, at which the service worker ends the device's pushes) and
+that has none yet, such as one made by signing in with a provider),
+`POST /api/prefs` (mail_notes, auto_away, and any preference `GET /api/me`
+lists in `prefs`, by its `name`, as 1 or 0), `POST /api/verify` (asks for
+the confirming mail again; with `email`, to another address while the first
+is unconfirmed), `GET /api/notes` (the latest unread mentions and private
+messages, each with its words on one line, Markdown left out; 401 with
+nobody signed in, at which the service worker ends the device's pushes) and
 `POST /api/bug` (text, page, info: "Report a problem").
 
 A new password, from the member who knows the old one: `POST
@@ -403,22 +426,22 @@ Every sign-in of the account ends, apps and bots too; the answer signs
 this one in again (a cookie, or `token` when `app` was sent). An account
 with no password yet sets its first with `POST /api/keys`.
 
-Another email address: `POST /api/email` with `email` and, when the
-account has a password, `current` as above. On a site with mail, a link
-goes to the new address and the account keeps the old one until it is
-opened; without mail the address is saved as given. An address another
-account uses is refused.
+Another email address: `POST /api/email` with `email` and, when the account
+has a password, `current` as above. On a site with mail, a link goes to the
+new address and the account keeps the old one until the link is opened;
+without mail the address is saved as given. An address another account uses
+is refused.
 
-Closing the account: `POST /api/close` with `current` as above, or, from
-an account with no password, `name` (the account's own name, typed out);
-`anonymous=1` leaves the name behind too. An account is closed, never
-deleted: nobody signs in to it again, its address, password, keys,
-picture and profile are wiped, and what the member wrote stays. `GET
-/api/user` then answers `closed: true` with no `joined`, `seen` or
-`posts`, and a forum post's author carries `former: true`; `GET
-/api/users` leaves closed accounts out. The name stays taken. Left
-without a name, the account is called `Former member` and its number.
-The site's only admin cannot close their account.
+Closing the account: `POST /api/close` with `current` as above, or, from an
+account with no password, `name` (the account's own name, typed out);
+`anonymous=1` removes the name too. An account is closed, never deleted:
+nobody signs in to it again, its address, password, keys, picture and
+profile are wiped, and what the member wrote stays. `GET /api/user` then
+answers `closed: true` with no `joined`, `seen` or `posts`, and a forum
+post's author carries `former: true`; `GET /api/users` leaves closed
+accounts out. The name stays taken. An account closed without its name is
+called `Former member` and its number. The site's only admin cannot close
+their account.
 
 A name a member had before a rename stays theirs: nobody else can take
 it, and `/u/<old name>` leads to the present profile, unless the account
@@ -465,11 +488,12 @@ search page `/search` does. It needs no sign-in; signed in, a member also
 finds what only they may read (a private channel they are in, a board for
 members). Private conversations are not searched here.
 
-- `q`: the words, two characters to `search_query_bytes` bytes, or the
-  answer is 400.
+- `q`: the words, at least two characters and at most `search_query_bytes`
+  bytes. Otherwise the answer is 400.
 - `in`: a module by name (`chat`, `wiki`, `forum`, `catalog`, or one a
-  site's own unit registered) to search that one alone. Left out, or a
-  module that is off or that the asker may not search: every module.
+  site's own unit registered) to search that one alone. Without `in`, or
+  with a module that is off or that the asker may not search, every module
+  is searched.
 - `page`: with `in`, the page of that module's hits, 20 to a page, from 1.
   Without `in` each module gives its first 5.
 - `engine`: `database` or `index`, to pick what answers this one request.
@@ -532,34 +556,32 @@ file on, or link to it.
 page: settings, member, permission, role, channel. Each needs its own
 permission; `GET /api/me` says which the member has.
 
-`POST /api/admin/member` takes `name` and any of `roles`, `banned` (1 or
-0), `rename` (a new name, by the rules a new account's name meets) and
-`password_link=1`, which answers a link that sets a new password, good
-once and for a week; `close=1` with `reason` closes the account (as
-`POST /api/close` does, the name kept or not as the setting
-`closed_names` says) and `reopen=1` opens it again, with no address and
-no password, so a password link comes next. The ban needs `ban`, the
-others `manage-members`; any of them but roles and the ban, for someone
-on the staff, needs an admin. A closed account takes only `rename` and
-`reopen`. After a rename the ring `names` goes to every open page. `GET
-/api/admin/members?state=closed` lists the closed accounts, each with
-`closed` (when), `closed_by` (the account's own name when its member
-left) and `closed_reason`.
+`POST /api/admin/member` takes `name` and any of `roles`, `banned` (1 or 0),
+`rename` (a new name, by the rules a new account's name meets) and
+`password_link=1`, which answers a link that sets a new password, good once
+and for a week; `close=1` with `reason` closes the account (as
+`POST /api/close` does, the name kept or not as the setting `closed_names`
+says) and `reopen=1` opens it again, with no address and no password, so a
+password link comes next. The ban needs `ban`, the others `manage-members`;
+when the member is on the staff, any of these except roles and the ban needs
+an admin. A closed account takes only `rename` and `reopen`. After a rename
+the ring `names` goes to every open page.
+`GET /api/admin/members?state=closed` lists the closed accounts, each with
+`closed` (when), `closed_by` (the account's own name when its member left)
+and `closed_reason`.
 
-The IRC networks shown here need `manage-bridges`. `GET
-/api/admin/bridges` lists them: id, name, host, port, nick, has_password,
-active, `state` in words, and `channels`, each with id, remote, room,
-open, held (an operator there put the relay out) and state. `POST
-/api/admin/bridge` takes id (0 for a new one), name, host, port, nick,
-password (empty keeps the one there is) and active. `POST
-/api/admin/bridge/channel` takes bridge, id (0 for a new one), remote,
-room and open (1: everyone may read it); saving one that is held lets the
-relay join again. `POST /api/admin/bridge/delete` and
+The IRC networks shown here need `manage-bridges`. `GET /api/admin/bridges`
+lists them: id, name, host, port, nick, has_password, active, `state` in
+words, and `channels`, each with id, remote, room, open, held (an operator
+there removed the relay) and state. `POST /api/admin/bridge` takes id (0 for
+a new one), name, host, port, nick, password (empty keeps the one there is)
+and active. `POST /api/admin/bridge/channel` takes bridge, id (0 for a new
+one), remote, room and open (1: everyone may read it); saving one that is
+held lets the relay join again. `POST /api/admin/bridge/delete` and
 `/api/admin/bridge/channel/delete` take id and leave the channels here. A
 relayed channel has `bridge` (`irc`) in `/api/rooms` and `/api/room`, which
-also gives `bridge_from` (`Libera.Chat #pascal`), and
-a message from there has `via` (`irc`) and uid 0: its name is a nick, not
-a member.
+also gives `bridge_from` (`Libera.Chat #pascal`), and a message from there
+has `via` (`irc`) and uid 0: its name is a nick, not a member.
 
 `GET /api/admin/scans` answers the virus scanner's state (`on`, `ready`,
 `version`, `problem`, `last_error`) and the last 200 uploads it stopped or
@@ -576,22 +598,22 @@ far a build is), `queued` (changes waiting to go in), `refused` (hits the
 index offered and the module did not show) and `problem` (why it failed).
 It needs manage-settings.
 
-Safety settings show their stored names on the admin page. The defaults
-are `missing_tries=6` per minute (scanner paths count three),
-`admin_probe_tries=3` per minute and `password_tries=10` in 15 minutes.
-A wrong or expired token is held by its own limit (`token_tries`) and is
-not a password try. A request the browser made on its own, a picture, a
-link followed from a page or anything another site set off, counts for
-nothing. The browser says which those are, so a program that says the same
-is not counted either: the guard slows scanners down, it does not prove
-there are none. Refused admin routes and unknown admin paths
-both answer `404 Nothing here.`. From the third block on (`block_strikes=3`)
-a block lasts `block_days`; `block_cache_max=10000` drops the oldest cached addresses
-(hard cap 100,000). This machine's own address and `allowed_ips` are never
-blocked. Every other address is, the house network's too. A proxy in front
-has to be named under `proxies`, or every visitor looks like that one
-address: the admin page says so when it sees one that is not named.
-IPv6 spellings and mapped IPv4 addresses share counters.
+Safety settings show their stored names on the admin page. The defaults are
+`missing_tries=6` per minute (scanner paths count three),
+`admin_probe_tries=3` per minute and `password_tries=10` in 15 minutes. A
+wrong or expired token counts toward its own limit (`token_tries`) and not
+as a password try. Some requests are not counted: one the browser made on
+its own, a picture, a link followed from a page, and anything another site
+caused. The browser says which requests these are, so a program that says
+the same is not counted either. The guard slows scanners down; it does not
+prove there are none. Refused admin routes and unknown admin paths both
+answer `404 Nothing here.`. From the third block on (`block_strikes=3`) a
+block lasts `block_days`; `block_cache_max=10000` drops the oldest cached
+addresses (hard cap 100,000). This machine's own address and `allowed_ips`
+are never blocked. Every other address can be, including one on the local
+network. A proxy in front has to be named under `proxies`, or every visitor
+looks like that one address: the admin page says so when it sees one that is
+not named. IPv6 spellings and mapped IPv4 addresses share counters.
 
 `signuptry_address=10` caps signup attempts per minute across web, IRC and
 external sign-in; `signups_per_address=10` caps completed accounts per day.
@@ -660,8 +682,8 @@ write `backup-status.json` beside the program for the admin page.
 
 ### Private channels and conversations
 
-Both need the permission `manage-private` (admins only, unless a site
-grants it). The list says who, when and how much, never what.
+Both need the permission `manage-private` (admins only, unless a site grants
+it). The list shows who, when and how much. It never shows what was written.
 
 `GET /api/admin/private` answers:
 

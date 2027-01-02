@@ -171,7 +171,7 @@ begin
   begin
     if S.dmLocked then Flip := El('button', 'small-link', T('Unlock')) else Flip := El('button', 'small-link', T('Lock it'));
     TCtl(Flip).&type := 'button';
-    if S.dmLocked then Flip.title := T('New messages go plain, readable by this site and on IRC')
+    if S.dmLocked then Flip.title := T('New messages are not encrypted: they can be read by this site and on IRC')
     else Flip.title := T('New messages are encrypted in your browsers; neither this site nor IRC can read them');
     Flip.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent) async
       var
@@ -228,6 +228,8 @@ begin
         chat_sidebar.DeleteDm(Who.name);
       end));
     Search := IconButton('search', T('Search'));
+    Search.classList.add('searchbtn');
+    Search.dataset['words'] := T('Search');
     Search.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent)
       begin
         chat_panels.OpenSearch;
@@ -271,7 +273,7 @@ begin
   Password.&type := 'password';
   if First then Password.autocomplete := 'new-password' else Password.autocomplete := 'current-password';
   if First then Password.placeholder := T('A new password, 8 characters or more') else Password.placeholder := T('Your password');
-  if First then Go := El('button', 'primary', T('Set it')) else Go := El('button', 'primary', T('Unlock'));
+  if First then Go := El('button', 'primary', T('Set the password')) else Go := El('button', 'primary', T('Unlock'));
   Say := T('Type your password to open your locked messages on this device.');
   if First and Truthy(Me.password) then
     Say := T('Locked conversations need a key made from your password. Type it once here.')
@@ -358,9 +360,9 @@ begin
     if not Truthy(List.length) and not Truthy(S.dmLast) and (Find('.empty', Stream) = nil) then
     begin
       P := El('div', 'empty');
-      P.appendChild(El('b', '', T('Nothing between you two yet.')));
+      P.appendChild(El('b', '', T('There are no messages between you two yet.')));
       if S.dmLocked then P.appendChild(El('span', '', T(' Locked: only the two of you will ever read what you write here.')))
-      else P.appendChild(El('span', '', T(' Lock it at the top when it should stay between your two browsers.')));
+      else P.appendChild(El('span', '', T(' Lock the conversation at the top if only your two browsers should be able to read it.')));
       Stream.appendChild(P);
     end
     else if Truthy(List.length) and (Find('.empty', Stream) <> nil) then Find('.empty', Stream).remove;
@@ -468,7 +470,7 @@ var
 
   procedure Done;
   begin
-    Box.replaceWith(Text);
+    EndEdit(Box, Text);
   end;
 
   procedure Store; async;
@@ -485,6 +487,12 @@ var
     if Body = Words then
     begin
       Done;
+      Exit;
+    end;
+    // Unlocked since: an edit would put the words where the server reads them.
+    if Truthy(TJSObject(M)['iv']) and not S.dmLocked then
+    begin
+      Failed(TJSError.new(T('This message was sent while the conversation was locked, and the conversation is not locked now. Lock the conversation again to change the message.')));
       Exit;
     end;
     try
@@ -562,6 +570,7 @@ begin
     Now := TEl(Stream.querySelector('.msg[data-id="' + String(Id) + '"]'));
     if Now <> nil then
     begin
+      KeepEdit(Now, Fresh);
       Now.replaceWith(Fresh);
       Regroup(Stream);
     end;
@@ -623,7 +632,7 @@ var
     if Sent.from = Me.name then
       Items.push(new(['icon', 'trash', 'title', T('Delete, for both of you'), 'bad', True, 'run', TProc(procedure async
         begin
-          if not window.confirm(T('Delete this message? It goes from both sides.')) then Exit;
+          if not window.confirm(T('Delete this message? It is deleted for both of you.')) then Exit;
           try
             await(JSValue, Post('/api/dm/delete', new(['id', Sent.id])));
             DropDm(Sent.id);
@@ -678,7 +687,7 @@ begin
   if Truthy(Re) and (jsTypeOf(Re) = 'object') and (jsTypeOf(Re['text']) = 'string') and (jsTypeOf(Re['from']) = 'string') then
     Text.before(QuoteOf(new(['id', Re['id'], 'from', Re['from'], 'text', Re['text']]), procedure
       begin
-        Toast(T('That message is further back.'));
+        Toast(T('That message is older than the ones shown here.'));
       end));
   if Truthy(Sent.preview) and (jsTypeOf(Sent.preview) = 'object') then Text.after(PreviewOf(TJSObject(Sent.preview)));
   if Truthy(Load.files) then
@@ -849,7 +858,7 @@ begin
     begin
       if Total then TCtl(Bar).max := Total else TCtl(Bar).max := 1;
       TCtl(Bar).level := Done;
-      Said := new(['waiting', T('waiting for them to take it'), 'sending', T('sending'),
+      Said := new(['waiting', T('waiting for the other person to accept it'), 'sending', T('sending'),
         'receiving', T('receiving'), 'connecting', T('connecting'), 'done', T('delivered')])[What];
       if not Said then Said := What;
       TJSObject(State)['textContent'] := Said;
@@ -862,7 +871,7 @@ begin
   end
   else
   begin
-    Take := El('button', 'primary', T('Take it'));
+    Take := El('button', 'primary', T('Accept'));
     TCtl(Take).&type := 'button';
     Take.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent) async
       var
@@ -883,7 +892,7 @@ begin
         end;
       end));
     Card.appendChild(Take);
-    Card.appendChild(El('span', 'state', T('straight from their browser, never stored on the server')));
+    Card.appendChild(El('span', 'state', T('directly from their browser, never stored on the server')));
   end;
   Result := Card;
 end;

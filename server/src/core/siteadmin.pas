@@ -154,7 +154,7 @@ begin
   // a change sent by another site's page, as members' own forms refuse it
   else if (ARequest.Method <> 'GET') and (ARequest.Method <> 'HEAD') and FromAnotherSite(ARequest) then
   begin
-    SendText(AResponse, 403, Say('Press it on this site.'));
+    SendText(AResponse, 403, Say('Press the button on a page of this site.'));
     Result := False;
   end;
 end;
@@ -466,7 +466,7 @@ begin
     Exit;
   if FromAnotherSite(ARequest) then
   begin
-    SendText(AResponse, 403, Say('Press it on this site.'));
+    SendText(AResponse, 403, Say('Press the button on a page of this site.'));
     Exit;
   end;
   Sent := TStringList.Create;
@@ -534,7 +534,7 @@ begin
   end;
   if FromAnotherSite(ARequest) then
   begin
-    SendText(AResponse, 403, Say('Press it on this site.'));
+    SendText(AResponse, 403, Say('Press the button on a page of this site.'));
     Exit;
   end;
   Name := ARequest.ContentFields.Values['name'];
@@ -559,7 +559,7 @@ begin
   // every right is checked before anything is changed
   if (ARequest.ContentFields.IndexOfName('banned') >= 0) and (not Can(Me, 'ban') or (Shielded(Current) and not HasRole(Me.Roles, 'admin'))) then
   begin
-    SendText(AResponse, 403, 'Banning this member is not open to you.');
+    SendText(AResponse, 403, 'You are not allowed to ban this member.');
     Exit;
   end;
   // The account's name, a way into it, its end and its return: on staff for an
@@ -576,7 +576,7 @@ begin
         Refused := 'x';
     if Refused <> '' then
     begin
-      SendText(AResponse, 403, 'Changing this member''s account is not open to you.');
+      SendText(AResponse, 403, 'You are not allowed to change this member''s account.');
       Exit;
     end;
   end;
@@ -584,7 +584,7 @@ begin
   begin
     if not Can(Me, 'manage-members') or (Shielded(Current) and not HasRole(Me.Roles, 'admin')) then
     begin
-      SendText(AResponse, 403, 'Giving roles is for admins.');
+      SendText(AResponse, 403, 'Only an admin can give roles.');
       Exit;
     end;
     Roles := ARequest.ContentFields.Values['roles'];
@@ -599,14 +599,14 @@ begin
           Clean := Clean + ',' + Trim(R);
     if (HasRole(Clean, 'admin') <> HasRole(Current, 'admin')) and not HasRole(Me.Roles, 'admin') then
     begin
-      SendText(AResponse, 403, 'Only an admin makes or unmakes an admin.');
+      SendText(AResponse, 403, 'Only an admin can give or take away the admin role.');
       Exit;
     end;
     // nobody hands out, or takes away, more than they may do themselves
     for R in (Clean + ',' + Current).Split([','], TStringSplitOptions.ExcludeEmpty) do
       if (HasRole(Clean, R) <> HasRole(Current, R)) and not HoldsAllOf(Me, R) then
       begin
-        SendText(AResponse, 403, 'The role ' + R + ' may do things you may not, so it is not yours to give or take.');
+        SendText(AResponse, 403, 'The role ' + R + ' allows things that you are not allowed to do, so you cannot give it or take it away.');
         Exit;
       end;
     Exec('UPDATE users SET roles = :r WHERE id = :u', [Clean, Id]);
@@ -691,7 +691,7 @@ begin
     end;
   if not Can(Me, Name) then
   begin
-    SendText(AResponse, 403, 'You can only hand out a permission you hold yourself.');
+    SendText(AResponse, 403, 'You can only give a permission that you have yourself.');
     Exit;
   end;
   SetPermissionRoles(Name, Roles);
@@ -760,7 +760,7 @@ initialization
   RegisterSetting('code_language', 'Code blocks that name no language are colored as', 'pascal', 'text');
   RegisterSetting('registration', 'New accounts', 'open', 'choice:open|closed', 'Members');
   RegisterSetting('signups_per_address', 'New accounts allowed from one address in a day', '10', 'number', 'Members');
-  RegisterSetting('upload_max_mb', 'Largest file, in MB (32 MB transport cap)', '5', 'number', 'Files');
+  RegisterSetting('upload_max_mb', 'Largest file, in MB (32 MB at most)', '5', 'number', 'Files');
   RegisterSetting('user_quota_mb', 'Each member''s files together, in MB', '500', 'number', 'Files');
   RegisterSetting('images_only', 'Only pictures in channels', '0', 'yesno', 'Files');
   RegisterSetting('keep_days', 'Delete files after this many days (0 keeps them)', '0', 'number', 'Files');
@@ -768,7 +768,7 @@ initialization
   RegisterSetting('scan_files', 'Scan every file members upload for viruses', '0', 'yesno', 'File scanning');
   RegisterSetting('scan_command', 'Virus scanner, the file named last (clamscan or clamdscan with plain --options)', DefaultScanCommand,
     'longtext', 'File scanning');
-  RegisterSetting('scan_unavailable', 'What a file gets when the scanner cannot be started or fails', 'allow', 'choice:allow|refuse', 'File scanning');
+  RegisterSetting('scan_unavailable', 'What happens to a file when the scanner cannot be started or fails', 'allow', 'choice:allow|refuse', 'File scanning');
   RegisterSetting('scan_seconds', 'Seconds a scan of one file may take', '120', 'number', 'File scanning');
   RegisterPermission('view-admin', 'Open the admin page', 'moderator,admin');
   RegisterPermission('ban', 'Ban members from the whole site', 'moderator,admin');

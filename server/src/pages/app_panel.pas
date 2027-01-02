@@ -98,7 +98,7 @@ begin
   Words.maxLength := 4000;
   Words.placeholder := T('What went wrong, or what looked wrong? What were you doing?');
   Send := El('button', 'primary', T('Send the report'));
-  Form.add(Words, El('p', 'hint', T('Sent along: this page''s address, your browser and screen size, and the last errors this page showed. Nothing else.')), Send);
+  Form.add(Words, El('p', 'hint', T('The report also includes this page''s address, your browser and screen size, and the last errors this page showed. Nothing else is sent.')), Send);
   Form.addEventListener('submit', TJSRawEventHandler(@Submit));
   Box.appendChild(Form);
   Words.focus;

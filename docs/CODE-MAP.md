@@ -36,16 +36,16 @@ core's and its own.
    (`core/sitehttpguard.pas`) or, built with `-dCGI`, answers one request
    and ends (`core/sitecgiguard.pas`).
 2. **The guard looks at it** before any page does: `core/siteguard.pas`,
-   with the rules in `core/siteguardrules.pas`. A blocked address, a path
-   only a probing machine asks for, too many requests, or an admin
-   address asked for by someone who may not: refused here.
+   with the rules in `core/siteguardrules.pas`. It refuses a blocked
+   address, a path only a probing machine asks for, too many requests, and
+   an admin address asked for by someone without the permission.
 3. **A module that is off answers nothing.** `core/siteparts.pas` knows
    which addresses belong to which module.
 4. **The router finds the handler.** Each unit registers its own
    addresses with `HTTPRouter.RegisterRoute`, **at the foot of the unit**,
    in its `initialization` section. To find what answers `/api/something`,
    search the source for that address in quotes.
-5. **The handler asks who is there**, does its work and answers.
+5. **The handler finds out who is asking**, does its work and answers.
 
 ### Who is asking
 
@@ -77,18 +77,18 @@ A member presses **Post reply** in the forum:
 3. `Handle` finds the member, refuses a form from another site, starts a
    transaction and calls the function named for the address: `Reply`.
 4. `Reply` checks the member may post and the topic is open, inserts the
-   post, gives it its files (`ForumFiles.KeepPostFiles`) and calls
-   `NotePost`, which adds the post to the stored counts of its topic,
-   its board and its author.
+   post, attaches its files (`ForumFiles.KeepPostFiles`) and calls
+   `NotePost`, which adds the post to the stored counts of its topic, its
+   board and its author.
 5. `Handle` commits and sends back `{topic_id, post_id, page}`. Had
    `Reply` called `Refuse(403, '...')` instead, `Handle` would have rolled
    the transaction back and sent those words.
 6. `forum.js` opens the page the new post is on.
 
-The chat and the wiki each have their own habit here. A chat handler
+The chat and the wiki refuse a request in their own ways. A chat handler
 answers a refusal itself and exits. A wiki operation returns a problem as
-text and the page shows it. The forum raises and `Handle` answers. Each
-unit's header says which it uses.
+text and the page shows it. A forum function raises an exception and
+`Handle` answers. Each unit's header says which way it uses.
 
 ## Where things are defined
 
@@ -104,11 +104,11 @@ unit's header says which it uses.
 | Who may fetch a file | `RegisterFileGuard(` | a module that guards its files; without one the file's address alone opens it |
 | Something done every so often | `RegisterChore(` | with how many minutes apart |
 
-SQL is written once, in MariaDB's words. `core/sitesql.pas` holds the few
+SQL is written once, in MariaDB's dialect. `core/sitesql.pas` holds the few
 forms that differ between servers (`SqlInsertIgnore`, `SqlOnConflict`...),
-and `core/sitesqlpg.pas` and `core/sitesqllite.pas` put a statement into
-PostgreSQL's and SQLite's words as it is run. Values are given in the
-order their `:names` first appear in the statement.
+and `core/sitesqlpg.pas` and `core/sitesqllite.pas` translate each statement
+for PostgreSQL and SQLite as it is run. Values are given in the order their
+`:names` first appear in the statement.
 
 ## The units
 
@@ -172,7 +172,7 @@ only in the server program.
 | `chatirc` | an IRC server on the same rooms and members |
 | `chatbridge` | channels of another IRC network, read into channels here: a thread for each network, and the admin page's Bridges tab |
 | `myirc` | My IRC: a member's own IRC client; its tables, settings, requests and commands |
-| `myirclinks` | the connections of My IRC: one thread reads and writes them all, short ones open them |
+| `myirclinks` | the connections of My IRC: one thread reads and writes all of them, and short-lived threads open them |
 | `myirccerts` | logging in to an IRC network with a certificate the site makes |
 | `myircwords` | nicks, line length, mentions and masked passwords, without a connection |
 | `chatpush`, `chatmissed` | notifications to a closed page; mail about what a member missed |
@@ -289,15 +289,16 @@ links. Commands use the same checks as web messages.
 ### Forum delivery
 
 `forumfollow` automatically follows topics a member starts or replies to
-when their preference allows it. Explicitly stopping a follow persists
-until they press Follow again. Replies queue work in the posting
-transaction; delivery starts after commit, with chores retrying later.
-CGI uses chores alone. Delivery excludes the author's own posts, hidden
-posts or topics, unreadable boards, ignored authors and banned followers.
-A forum posting restriction still allows reading and notifications.
-Each topic gets its newest notice and one mail until the follower reads
-it. Mail links use a random key specific to that follow, independent of
-the account password.
+when their preference allows it. When a member stops following a topic, that
+lasts until they press Follow again. A reply puts its deliveries in a queue,
+in the same transaction that stores the post. Delivery starts after the
+commit, and chores retry later. The CGI program delivers through chores
+alone. Delivery excludes the author's own posts, hidden posts or topics,
+unreadable boards, ignored authors and banned followers. A forum posting
+restriction still allows reading and notifications. For each topic, a
+follower has one notice, about the newest reply, and gets one mail until
+they read the topic. Mail links use a random key specific to that follow,
+independent of the account password.
 
 ### Browser helpers
 

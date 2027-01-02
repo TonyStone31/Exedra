@@ -204,7 +204,7 @@ rtl.module("CatalogAdminPage",["System"],function () {
           Form.appendChild(Label_);
         };
         Field("title",window.t("Title"),"");
-        Field("url",window.t("Where it lives (an address), if it lives somewhere"),"");
+        Field("url",window.t("Web address, if it has one"),"");
         Field("summary",window.t("What it is, in a few lines"),"area");
         if (Kinds.length > 0) {
           Field("kind",window.t("Kind"),Kinds)}
@@ -790,7 +790,7 @@ rtl.module("CatalogAdminPage",["System"],function () {
         Result = window.tn(N,"%d crawler","%d crawlers");
         return Result;
       },"empty",window.t("No crawler followed the random links in this period.")]));
-      Holder.appendChild($impl.El("p","hint",window.t("A reader is counted when the page's script sends the click, or for a press; crawlers follow the links without either. The steps without a crawler name are mostly crawlers posing as browsers, or someone with scripts turned off.")));
+      Holder.appendChild($impl.El("p","hint",window.t("A reader is counted when the page's script reports a click, or when they press a button. Crawlers follow the links without doing either. Steps without a crawler name are mostly from crawlers pretending to be browsers, or from someone with scripts turned off.")));
       Asked = 0;
       Period.addEventListener("change",function (E) {
         Load();

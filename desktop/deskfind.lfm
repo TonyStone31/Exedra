@@ -1,95 +1,108 @@
-object FindForm: TFindForm
-  Left = 10
-  Height = 520
-  Top = 10
-  Width = 620
-  Caption = 'Find'
-  ClientHeight = 520
-  ClientWidth = 620
-  Constraints.MinHeight = 320
-  Constraints.MinWidth = 320
-  Position = poOwnerFormCenter
-  object FindPanel: TPanel
+object FindFrame: TFindFrame
+  Left = 0
+  Height = 680
+  Top = 0
+  Width = 360
+  Align = alRight
+  ClientHeight = 680
+  ClientWidth = 360
+  Color = clBtnFace
+  Constraints.MinWidth = 240
+  ParentColor = False
+  TabOrder = 0
+  Visible = False
+  object HeadPanel: TPanel
     Left = 12
-    Height = 76
+    Height = 32
     Top = 12
-    Width = 596
+    Width = 336
     Align = alTop
+    BorderSpacing.Left = 12
+    BorderSpacing.Top = 12
+    BorderSpacing.Right = 12
+    BorderSpacing.Bottom = 8
     BevelOuter = bvNone
-    BorderSpacing.Around = 12
+    ClientHeight = 32
+    ClientWidth = 336
     TabOrder = 0
-    object SearchRow: TPanel
+    object TitleLabel: TLabel
       Left = 0
-      Height = 36
+      Height = 32
       Top = 0
-      Width = 596
-      Align = alTop
-      BevelOuter = bvNone
-      TabOrder = 0
-      object FindEdit: TEdit
-        Left = 0
-        Height = 36
-        Top = 0
-        Width = 500
-        Align = alClient
-        TabOrder = 0
-        TextHint = 'Words of three letters or more'
-        OnKeyDown = FindEditKeyDown
-      end
-      object FindButton: TButton
-        Left = 508
-        Height = 36
-        Top = 0
-        Width = 88
-        Align = alRight
-        BorderSpacing.Left = 8
-        Caption = 'Find'
-        Default = True
-        Hint = 'Find these words in the selected history'
-        ShowHint = True
-        TabOrder = 1
-        OnClick = FindButtonClick
-      end
-    end
-    object OnlyHere: TCheckBox
-      Left = 0
-      Height = 28
-      Top = 44
-      Width = 596
-      Align = alTop
-      BorderSpacing.Top = 8
+      Width = 240
+      Align = alClient
+      BorderSpacing.Right = 96
       AutoSize = False
-      Caption = 'Only in this channel'
-      Checked = True
-      State = cbChecked
-      TabOrder = 1
+      Caption = 'Found'
+      EllipsisPosition = epEndEllipsis
+      Font.Style = [fsBold]
+      Layout = tlCenter
+      ParentFont = False
+      ShowAccelChar = False
     end
+    object CloseButton: TButton
+      Left = 248
+      Height = 32
+      Top = 0
+      Width = 88
+      Anchors = [akTop, akRight]
+      Caption = 'Close'
+      TabOrder = 0
+      OnClick = CloseButtonClick
+    end
+  end
+  object Everywhere: TCheckBox
+    Left = 12
+    Height = 24
+    Top = 48
+    Width = 336
+    Align = alTop
+    BorderSpacing.Left = 12
+    BorderSpacing.Right = 12
+    BorderSpacing.Bottom = 8
+    Caption = 'Search every channel'
+    TabOrder = 1
+    OnClick = EverywhereClick
+  end
+  object HeadRule: TShape
+    Left = 12
+    Height = 1
+    Top = 80
+    Width = 336
+    Align = alTop
+    BorderSpacing.Left = 12
+    BorderSpacing.Right = 12
+    BorderSpacing.Bottom = 8
+    Brush.Color = clGrayText
+    Pen.Color = clGrayText
   end
   object Results: TInkMemo
     OnKeyDown = ResultsKeyDown
     Hint = 'Alt+Down or Alt+Up selects a link preview; Enter opens or closes it. Ctrl+Enter opens the link.'
     ShowHint = True
     Left = 12
-    Height = 408
-    Top = 100
-    Width = 596
+    Height = 580
+    Top = 88
+    Width = 336
     Align = alClient
     BorderSpacing.Left = 12
     BorderSpacing.Right = 12
     BorderSpacing.Bottom = 12
     Color = clWindow
-    TabOrder = 1
+    TabOrder = 2
     WordWrap = True
     OnLinkClick = ResultsLinkClick
+    OnResource = ResultsResource
     Borders.Left = 10
-    Borders.Top = 8
+    Borders.Top = 6
     Borders.Right = 10
-    Borders.Bottom = 8
+    Borders.Bottom = 6
     StyleSheet.Strings = (
       'p { margin: 2px 0 }'
       '.who { margin-top: 10px }'
       '.at, .edited, .reactions, .replies { color: gray; font-size: smaller }'
       '.badge { color: gray; font-size: x-small; font-weight: bold }'
+      '.empty { text-align: center; margin: 24px 0 }'
       '.codebar { display: none }'
       'img.shot { max-width: 100%; max-height: 200px }'
     )

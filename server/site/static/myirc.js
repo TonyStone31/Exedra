@@ -135,9 +135,14 @@ rtl.module("myirc_shared",["System","JS","Web","chat_shared"],function () {
     Result = "nick nick-" + String(window.Side.hue(Nick.toLowerCase()) % 10);
     return Result;
   };
+  this.Small = function (Name) {
+    var Result = "";
+    Result = Name.toLowerCase();
+    return Result;
+  };
   this.SameName = function (A, B) {
     var Result = false;
-    Result = A.toLowerCase() === B.toLowerCase();
+    Result = $mod.Small(A) === $mod.Small(B);
     return Result;
   };
   this.Stored = function (Key) {
@@ -212,6 +217,18 @@ rtl.module("myirc_people",["System","JS","Web","chat_shared","myirc_shared"],fun
       $impl.Load();
     },pas.System.Trunc(Math.max(0,($impl.AskedAt + 2500) - Date.now())));
   };
+  this.PeopleHere = function () {
+    var Result = null;
+    var P = null;
+    Result = null;
+    if (!$impl.Here() || !pas.myirc_shared.Cur.joined || ($impl.PeopleOf !== pas.myirc_shared.Cur.id) || (rtl.length($impl.People) === 0)) return Result;
+    Result = new Map();
+    for (var $in = $impl.People, $l = 0, $end = rtl.length($in) - 1; $l <= $end; $l++) {
+      P = $in[$l];
+      Result.set(pas.myirc_shared.Small(P.name),P);
+    };
+    return Result;
+  };
   this.PeopleNames = function () {
     var Result = null;
     var P = null;
@@ -223,13 +240,28 @@ rtl.module("myirc_people",["System","JS","Web","chat_shared","myirc_shared"],fun
     };
     return Result;
   };
-  this.PersonItems = function (Nick) {
+  this.PersonItems = function (Nick, Own) {
     var Result = null;
+    var Mine = "";
     Result = new Array();
-    if ((pas.myirc_shared.CurNet !== null) && pas.myirc_shared.SameName(Nick,pas.myirc_shared.CurNet.me)) {
+    Mine = "";
+    if (pas.myirc_shared.CurNet !== null) Mine = $impl.RankOf(pas.myirc_shared.CurNet.me);
+    if (Own || ((pas.myirc_shared.CurNet !== null) && pas.myirc_shared.SameName(Nick,pas.myirc_shared.CurNet.me))) {
+      if ($impl.Here() && pas.myirc_shared.Cur.joined) {
+        if (Mine === "") Result.push(pas.myirc_shared.Item(window.t("Give me voice"),function () {
+          $impl.AskChanServ("VOICE");
+        },"reply",""));
+        if (Mine !== "operator") {
+          Result.push(pas.myirc_shared.Item(window.t("Make me an operator"),function () {
+            $impl.AskChanServ("OP");
+          },"edit",""))}
+         else Result.push(pas.myirc_shared.Item(window.t("Stop being an operator"),function () {
+          $impl.DoCommand("/deop " + pas.myirc_shared.CurNet.me);
+        },"close",""));
+      };
       Result.push(pas.myirc_shared.Item(window.t("Who the network says you are"),function () {
-        $impl.DoCommand("/whois " + Nick);
-      },"people",""));
+        $impl.DoCommand("/whois " + pas.myirc_shared.CurNet.me);
+      },"search",""));
       return Result;
     };
     if ((pas.myirc_shared.Cur !== null) && (pas.myirc_shared.Cur.kind === "channel")) Result.push(pas.myirc_shared.Item(window.t("Write their name"),function () {
@@ -242,6 +274,28 @@ rtl.module("myirc_people",["System","JS","Web","chat_shared","myirc_shared"],fun
     Result.push(pas.myirc_shared.Item(window.t("Who is this"),function () {
       $impl.DoCommand("/whois " + Nick);
     },"search",""));
+    if ($impl.Here() && (Mine === "operator")) {
+      if ($impl.RankOf(Nick) === "operator") {
+        Result.push(pas.myirc_shared.Item(window.t("Take operator away"),function () {
+          $impl.DoCommand("/deop " + Nick);
+        },"people",""))}
+       else Result.push(pas.myirc_shared.Item(window.t("Make operator"),function () {
+        $impl.DoCommand("/op " + Nick);
+      },"people",""));
+      if ($impl.RankOf(Nick) === "voice") {
+        Result.push(pas.myirc_shared.Item(window.t("Take voice away"),function () {
+          $impl.DoCommand("/devoice " + Nick);
+        },"people",""))}
+       else if ($impl.RankOf(Nick) === "") Result.push(pas.myirc_shared.Item(window.t("Give voice"),function () {
+        $impl.DoCommand("/voice " + Nick);
+      },"people",""));
+      Result.push(pas.myirc_shared.Item(window.t("Remove from the channel"),function () {
+        $impl.Remove(Nick,false);
+      },"close","bad"));
+      Result.push(pas.myirc_shared.Item(window.t("Remove and ban"),function () {
+        $impl.Remove(Nick,true);
+      },"close","bad"));
+    };
     Result.push(pas.myirc_shared.Item(window.t("Ignore"),function () {
       $impl.Ignore(Nick);
     },"close","bad"));
@@ -280,11 +334,39 @@ rtl.module("myirc_people",["System","JS","Web","chat_shared","myirc_shared"],fun
     };
     $impl.DoCommand = async function (Words) {
       if (pas.myirc_shared.Cur === null) return;
-      await pas.myirc_compose.SayTo(pas.myirc_shared.Cur.id,Words);
+      await pas.myirc_compose.SayTo(pas.myirc_shared.Cur.id,Words,false);
     };
     $impl.Ignore = async function (Nick) {
       if ((pas.myirc_shared.Cur === null) || !window.confirm(window.t("Ignore %s? You will not see what they say. /unignore %s undoes it.",Nick,Nick))) return;
-      if (await pas.myirc_compose.SayTo(pas.myirc_shared.Cur.id,"/ignore " + Nick)) pas.chat_shared.Toast(window.t("%s is ignored.",Nick),undefined);
+      if (await pas.myirc_compose.SayTo(pas.myirc_shared.Cur.id,"/ignore " + Nick,false)) pas.chat_shared.Toast(window.t("%s is ignored.",Nick),undefined);
+    };
+    $impl.RankOf = function (Nick) {
+      var Result = "";
+      var P = null;
+      Result = "";
+      if (!$impl.Here() || ($impl.PeopleOf !== pas.myirc_shared.Cur.id)) return Result;
+      for (var $in = $impl.People, $l = 0, $end = rtl.length($in) - 1; $l <= $end; $l++) {
+        P = $in[$l];
+        if (pas.myirc_shared.SameName(P.name,Nick)) return P.rank;
+      };
+      return Result;
+    };
+    $impl.AskChanServ = async function (What) {
+      if ($impl.Here() && await pas.myirc_compose.SayTo(pas.myirc_shared.Cur.id,"/cs " + What + " " + pas.myirc_shared.Cur.name,true)) pas.chat_shared.Toast(window.t("Asked ChanServ."),undefined);
+    };
+    $impl.Remove = async function (Nick, Ban) {
+      var Why = undefined;
+      var Id = 0;
+      var Verb = "";
+      if (!$impl.Here()) return;
+      Id = pas.myirc_shared.Cur.id;
+      Verb = "/kick ";
+      if (Ban) {
+        Verb = "/kickban ";
+        Why = window.prompt(window.t("Remove %s from %s and ban their address? You can add a reason, which everyone there sees.",Nick,pas.myirc_shared.Cur.name),"");
+      } else Why = window.prompt(window.t("Remove %s from %s? You can add a reason, which everyone there sees.",Nick,pas.myirc_shared.Cur.name),"");
+      if (pas.JS.isNull(Why)) return;
+      await pas.myirc_compose.SayTo(Id,(Verb + Nick + " " + ("" + Why)).trim(),false);
     };
     $impl.Draw = function () {
       var Top = 0.0;
@@ -293,15 +375,30 @@ rtl.module("myirc_people",["System","JS","Web","chat_shared","myirc_shared"],fun
         var P = null;
         var Row = null;
         var Who = null;
+        var Dot = null;
+        var Count = 0;
+        Count = 0;
         for (var $in = $impl.People, $l = 0, $end = rtl.length($in) - 1; $l <= $end; $l++) {
           P = $in[$l];
+          if (P.rank === Rank) Count += 1;
+        };
+        if (Count === 0) return;
+        $impl.List.appendChild(pas.chat_panels.RankHead(Rank,Count));
+        for (var $in1 = $impl.People, $l1 = 0, $end1 = rtl.length($in1) - 1; $l1 <= $end1; $l1++) {
+          P = $in1[$l1];
           if (P.rank !== Rank) continue;
           Row = pas.myirc_shared.El("button","person",undefined);
           Row.type = "button";
           Who = pas.myirc_shared.El("span","who",undefined);
-          Who.append(pas.chat_shared.Avatar(pas.myirc_shared.PlainText(P.name),"","tiny"),pas.myirc_shared.El("span","nick",pas.myirc_shared.PlainText(P.name)));
+          Dot = pas.myirc_shared.El("span","here-dot",undefined);
+          Who.append(Dot,pas.chat_panels.RankMark(Rank),pas.myirc_shared.El("span","nick",pas.myirc_shared.PlainText(P.name)));
           Row.appendChild(Who);
-          if (Rank !== "") Row.appendChild(pas.myirc_shared.El("span","role",window.t(Rank)));
+          if (Boolean(P.away)) {
+            Row.classList.add("m-away");
+            Dot.title = window.t("away");
+            Dot.setAttribute("role","img");
+            Dot.setAttribute("aria-label",window.t("away"));
+          };
           Row.title = pas.myirc_shared.PlainText(P.name);
           $impl.List.appendChild(Row);
         };
@@ -339,6 +436,7 @@ rtl.module("myirc_people",["System","JS","Web","chat_shared","myirc_shared"],fun
       $impl.People = Got.people;
       $impl.PeopleOf = Id;
       $impl.Draw();
+      pas.myirc_lines.MarkHere();
     };
     $impl.OpenList = function (Cls) {
       var Box = null;
@@ -354,7 +452,7 @@ rtl.module("myirc_people",["System","JS","Web","chat_shared","myirc_shared"],fun
       pas.myirc_shared.Hear($impl.List,"click",function (E) {
         var Row = null;
         Row = E.target.closest(".person");
-        if (Row !== null) pas.myirc_shared.MessageMenu(Row,$mod.PersonItems(Row.title),null,0,0);
+        if (Row !== null) pas.myirc_shared.MessageMenu(Row,$mod.PersonItems(Row.title,false),null,0,0);
       });
       Box.append(Head,$impl.List);
       $impl.Shown_ = "";
@@ -372,7 +470,7 @@ rtl.module("myirc_people",["System","JS","Web","chat_shared","myirc_shared"],fun
        else $impl.OpenList("members bridged");
     };
   };
-},["chat_panels","myirc_compose","myirc_main"]);
+},["chat_panels","myirc_compose","myirc_lines","myirc_main"]);
 rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],function () {
   "use strict";
   var $mod = this;
@@ -424,7 +522,7 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
       if ($impl.Missed) {
         $mod.CatchUp()}
        else $impl.Flush();
-      if ($impl.Box.scrollHeight <= $impl.Box.clientHeight) $impl.LoadOlder();
+      $impl.Fill();
     } catch ($e) {
       if (Mine !== $impl.Generation) return;
       $impl.Loading = false;
@@ -516,10 +614,61 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
     Seen = new Set();
     for (var $l = $impl.Lines.length - 1; $l >= 0; $l--) {
       I = $l;
-      if ($impl.IsTalk($impl.LineAt(I)) && !$impl.LineAt(I).self) Seen.add($impl.LineAt(I).nick);
+      if ($mod.IsTalk($impl.LineAt(I)) && !$impl.LineAt(I).self) Seen.add($impl.LineAt(I).nick);
     };
     Result = Array.from(Seen);
     return Result;
+  };
+  this.MarkHere = function () {
+    var There = null;
+    var Later = null;
+    var Rows = null;
+    var R = null;
+    var L = null;
+    var P = null;
+    var I = 0;
+    var Nick = "";
+    var Title = "";
+    var Known_ = false;
+    There = pas.myirc_people.PeopleHere();
+    Known_ = There !== null;
+    Later = new Map();
+    Rows = Array.from($impl.Body.querySelectorAll(".ircline"));
+    for (var $l = Rows.length - 1; $l >= 0; $l--) {
+      I = $l;
+      R = Rows[I];
+      L = R.line;
+      if (L.kind === "nick") {
+        Nick = pas.myirc_shared.Small(L.text);
+        if (Later.has(Nick)) {
+          Later.set(pas.myirc_shared.Small(L.nick),Later.get(Nick))}
+         else Later.set(pas.myirc_shared.Small(L.nick),L.text);
+        continue;
+      };
+      if (!$mod.IsTalk(L) || (pas.System.Pos(".",L.nick) > 0)) continue;
+      R.now = "";
+      Title = pas.myirc_shared.PlainText(L.nick);
+      P = null;
+      if (Known_) {
+        Nick = L.nick;
+        if (L.self && (pas.myirc_shared.CurNet !== null)) {
+          Nick = pas.myirc_shared.CurNet.me}
+         else if (!There.has(pas.myirc_shared.Small(Nick)) && Later.has(pas.myirc_shared.Small(Nick)) && There.has(pas.myirc_shared.Small("" + Later.get(pas.myirc_shared.Small(Nick))))) {
+          Nick = "" + Later.get(pas.myirc_shared.Small(Nick));
+          R.now = Nick;
+        };
+        if (There.has(pas.myirc_shared.Small(Nick))) P = There.get(pas.myirc_shared.Small(Nick));
+        Title = $impl.Standing(Nick,P);
+        if (R.now !== "") Title = window.t("%s, now called %s",L.nick,R.now) + ". " + Title;
+      };
+      R.about = Title;
+      R.who.title = Title;
+      pas.myirc_shared.SetClass(R.who,"m-here",P !== null);
+      pas.myirc_shared.SetClass(R.who,"m-gone",Known_ && (P === null));
+      pas.myirc_shared.SetClass(R.who,"m-away",(P !== null) && Boolean(P.away));
+      pas.myirc_shared.SetClass(R.who,"m-op",(P !== null) && (P.rank === "operator"));
+      pas.myirc_shared.SetClass(R.who,"m-voice",(P !== null) && (P.rank === "voice"));
+    };
   };
   this.PutLines = function () {
     pas.chat_shared.Stream.append($impl.Top,$impl.Body);
@@ -540,6 +689,9 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
     $impl.Under = pas.myirc_shared.El("div","ircunder",undefined);
     $impl.Under.appendChild($impl.Down);
     pas.myirc_shared.Hear($impl.Box,"scroll",rtl.createSafeCallback($impl,"Scrolled"));
+    (new ResizeObserver(function () {
+      $impl.Fill();
+    })).observe($impl.Box);
     pas.myirc_shared.Hear($impl.Box,"click",function (E) {
       var Row = null;
       var Hit = null;
@@ -547,10 +699,10 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
       if ((Row === null) || (pas.myirc_shared.Cur === null)) return;
       Hit = E.target.closest(".more");
       if (Hit !== null) {
-        $impl.LineMenu(Row.line,Hit,0,0)}
+        $impl.LineMenu(Row,Hit,0,0)}
        else {
         Hit = E.target.closest(".nick");
-        if ((Hit !== null) && !Row.line.self) pas.myirc_shared.MessageMenu(Hit,pas.myirc_people.PersonItems(Row.line.nick),null,0,0);
+        if (Hit !== null) $impl.NameMenu(Row,Hit);
       };
     });
     pas.myirc_shared.Hear($impl.Box,"contextmenu",function (E) {
@@ -558,14 +710,33 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
       Row = E.target.closest(".ircline");
       if ((Row === null) || (pas.myirc_shared.Cur === null) || E.shiftKey || !Boolean(Row.querySelector(".more")) || Boolean(E.target.closest("a")) || !window.getSelection().isCollapsed) return;
       E.preventDefault();
-      $impl.LineMenu(Row.line,Row,E.clientX,E.clientY);
+      $impl.LineMenu(Row,Row,E.clientX,E.clientY);
     });
+  };
+  this.IsTalk = function (L) {
+    var Result = false;
+    Result = (L.kind === "msg") || (L.kind === "action") || (L.kind === "notice");
+    return Result;
+  };
+  this.ShowLine = function (Id) {
+    var Result = false;
+    var Node = null;
+    Node = $impl.Body.querySelector('.ircline[data-id="' + String(Id) + '"]');
+    Result = Node !== null;
+    if (!Result) return Result;
+    Node.scrollIntoView(pas.JS.New(["block","center"]));
+    Node.classList.remove("flash");
+    window.setTimeout(function () {
+      Node.classList.add("flash");
+    },20);
+    return Result;
   };
   $mod.$implcode = function () {
     $impl.PAGE = 100;
     $impl.AT_ONCE = 200;
     $impl.KEEP = 1500;
     $impl.KEEP_AFTER = 500;
+    $impl.KEEP_ALL = 6000;
     $impl.Box = null;
     $impl.Top = null;
     $impl.Body = null;
@@ -605,14 +776,16 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
        else Result = $impl.LineAt($impl.Lines.length - 1).id;
       return Result;
     };
-    $impl.IsTalk = function (L) {
-      var Result = false;
-      Result = (L.kind === "msg") || (L.kind === "action") || (L.kind === "notice");
-      return Result;
-    };
     $impl.Folds = function (L) {
       var Result = false;
-      Result = (L.kind === "join") || (L.kind === "part") || (L.kind === "quit") || (L.kind === "nick") || (L.kind === "mode");
+      Result = (L.kind === "join") || (L.kind === "part") || (L.kind === "quit") || (L.kind === "nick") || (L.kind === "mode") || (L.kind === "whois");
+      return Result;
+    };
+    $impl.FoldOf = function (L) {
+      var Result = "";
+      if (L.kind === "whois") {
+        Result = L.nick}
+       else Result = "";
       return Result;
     };
     $impl.Event = function (L) {
@@ -647,6 +820,59 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
       };
       return Result;
     };
+    $impl.MarkMe = function (Words) {
+      var Inside = null;
+      var Nodes = null;
+      var Node = null;
+      var Text = "";
+      var Nick = "";
+      var I = 0;
+      var At = 0;
+      var Next = 0;
+      if ((pas.myirc_shared.CurNet === null) || (pas.myirc_shared.CurNet.me === "")) return;
+      Nick = pas.myirc_shared.CurNet.me;
+      Inside = new RegExp("[\\w\\-\\[\\]\\`^{}|]");
+      Nodes = Array.from(Words.childNodes);
+      for (var $l = 0, $end = Nodes.length - 1; $l <= $end; $l++) {
+        I = $l;
+        Node = Nodes[I];
+        if (Node.nodeType !== 3) continue;
+        Text = Node.textContent;
+        At = pas.System.Pos(pas.myirc_shared.Small(Nick),pas.myirc_shared.Small(Text));
+        while (At > 0) {
+          Next = At + Nick.length;
+          if (!Inside.test(pas.System.Copy(Text,At - 1,(At > 1) + 0)) && !Inside.test(pas.System.Copy(Text,Next,1))) {
+            Words.insertBefore(document.createTextNode(pas.System.Copy(Text,1,At - 1)),Node);
+            Words.insertBefore(pas.myirc_shared.El("b","you",pas.System.Copy(Text,At,Nick.length)),Node);
+            Node.textContent = pas.System.Copy(Text,Next,Text.length);
+            break;
+          };
+          At = pas.System.Pos$1(pas.myirc_shared.Small(Nick),pas.myirc_shared.Small(Text),Next);
+        };
+      };
+    };
+    $impl.PutEvent = function (Into, L) {
+      var Words = "";
+      var Name = "";
+      var At = 0;
+      var Who = null;
+      Words = pas.myirc_shared.PlainText($impl.Event(L));
+      if (L.kind === "nick") {
+        Name = pas.myirc_shared.PlainText(L.text)}
+       else Name = pas.myirc_shared.PlainText(L.nick);
+      if (L.kind === "nick") {
+        At = Words.lastIndexOf(Name) + 1}
+       else At = pas.System.Pos(Name,Words);
+      if ((Name === "") || (At === 0) || (pas.System.Pos(".",Name) > 0) || (L.kind === "info") || (L.kind === "error")) {
+        pas.myirc_shared.PutText(Into,$impl.Event(L));
+        return;
+      };
+      Who = pas.myirc_shared.El("span","nick",Name);
+      Who.title = Name;
+      pas.myirc_shared.PutText(Into,pas.System.Copy(Words,1,At - 1));
+      Into.appendChild(Who);
+      pas.myirc_shared.PutText(Into,pas.System.Copy(Words,At + Name.length,Words.length));
+    };
     $impl.Row = function (L, date) {
       var Result = null;
       var Time = null;
@@ -654,7 +880,7 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
       var Words = null;
       var Cls = "";
       Cls = "ircline is-" + L.kind;
-      if (!$impl.IsTalk(L)) Cls = Cls + " event";
+      if (!$mod.IsTalk(L)) Cls = Cls + " event";
       if (L.mention) Cls = Cls + " mention";
       if (L.self) Cls = Cls + " own";
       Result = pas.myirc_shared.El("div",Cls,undefined);
@@ -666,15 +892,16 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
         Time.title = window.dateTimeText(L.at);
       };
       Result.appendChild(Time);
-      if ($impl.IsTalk(L)) {
+      if ($mod.IsTalk(L)) {
         Result.appendChild(pas.myirc_shared.IconBtn("down",window.t("More"),"more"))}
        else Result.appendChild(pas.myirc_shared.El("span","nomore",undefined));
       Words = pas.myirc_shared.El("div","words",undefined);
       Words.dir = "auto";
-      if ($impl.IsTalk(L)) {
+      if ($mod.IsTalk(L)) {
         Who = pas.myirc_shared.El("span",pas.myirc_shared.NickClass(L.nick),pas.myirc_shared.PlainText(L.nick));
         Who.dir = "auto";
         Who.title = pas.myirc_shared.PlainText(L.nick);
+        Result.who = Who;
         if (L.kind === "msg") {
           Result.appendChild(Who)}
          else {
@@ -684,9 +911,10 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
           Words.append(Who,document.createTextNode(" "));
         };
         pas.myirc_shared.PutText(Words,L.text);
+        if (L.mention) $impl.MarkMe(Words);
       } else {
         Result.appendChild(pas.myirc_shared.El("span","mark",undefined));
-        pas.myirc_shared.PutText(Words,$impl.Event(L));
+        $impl.PutEvent(Words,L);
       };
       Result.appendChild(Words);
       return Result;
@@ -705,13 +933,14 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
     $impl.NewFold = function () {
       var Result = null;
       var F = null;
-      F = pas.JS.New(["box",pas.myirc_shared.El("div","ircfold",undefined),"button",pas.myirc_shared.El("button","foldline",undefined),"list",pas.myirc_shared.El("div","foldlines",undefined),"ids",new Array(),"counts",pas.JS.New(["join",0,"left",0,"nick",0,"mode",0])]);
+      F = pas.JS.New(["box",pas.myirc_shared.El("div","ircfold",undefined),"button",pas.myirc_shared.El("button","foldline",undefined),"list",pas.myirc_shared.El("div","foldlines",undefined),"ids",new Array(),"about","","facts",new Array(),"counts",pas.JS.New(["join",0,"left",0,"nick",0,"mode",0])]);
       F.button.type = "button";
       F.button.hidden = true;
       F.box.append(F.button,F.list);
       pas.myirc_shared.Hear(F.button,"click",function (E) {
         $impl.OpenFold(F,F.list.hidden);
         if ($impl.Pinned) $impl.Box.scrollTop = $impl.Box.scrollHeight;
+        $impl.Fill();
       });
       Result = F;
       return Result;
@@ -719,6 +948,14 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
     $impl.PutInFold = function (F, L, date) {
       var Kind = "";
       var Words = "";
+      function PutFact() {
+        var Fact = "";
+        Fact = L.text;
+        if (pas.System.Pos(L.nick + " ",Fact) === 1) Fact = pas.System.Copy(Fact,L.nick.length + 2,Fact.length);
+        if ((new RegExp("^(is logged in as|is away|has been idle)")).test(Fact)) F.facts.push(Fact.replace(new RegExp("^(is|has been) "),""));
+        Words = window.t("Who is %s",pas.myirc_shared.PlainText(L.nick));
+        if (F.facts.length > 0) Words = Words + ": " + pas.myirc_shared.PlainText(F.facts.join(", "));
+      };
       function Say(Name, One, Many) {
         var N = 0;
         N = rtl.trunc(F.counts[Name]);
@@ -731,9 +968,11 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
       F.box.dataset["id"] = String(L.id);
       Kind = L.kind;
       if ((Kind === "part") || (Kind === "quit")) Kind = "left";
-      F.counts[Kind] = rtl.trunc(F.counts[Kind]) + 1;
+      if (Kind === "whois") {
+        PutFact()}
+       else F.counts[Kind] = rtl.trunc(F.counts[Kind]) + 1;
       if (F.ids.length < 2) return;
-      Words = "";
+      if (Kind !== "whois") Words = "";
       Say("join","%d joined","%d joined");
       Say("left","%d left","%d left");
       Say("nick","%d changed nick","%d changed nick");
@@ -756,14 +995,15 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
         $impl.LastFold = null;
         if (!isNaN(date.getTime())) Into.appendChild(pas.myirc_shared.El("div","day",pas.chat_shared.DayLabel(date)));
       };
-      if (!$impl.NewDrawn && ($impl.NewAfter > 0) && (L.id > $impl.NewAfter) && $impl.IsTalk(L) && !L.self && (!$impl.More || ($impl.LineAt(0).id <= $impl.NewAfter))) {
+      if (!$impl.NewDrawn && ($impl.NewAfter > 0) && (L.id > $impl.NewAfter) && $mod.IsTalk(L) && !L.self && (!$impl.More || ($impl.LineAt(0).id <= $impl.NewAfter))) {
         $impl.NewDrawn = true;
         $impl.LastFold = null;
         Into.appendChild(pas.myirc_shared.El("div","divider",window.t("new")));
       };
       if ($impl.Folds(L)) {
-        if ($impl.LastFold === null) {
+        if (($impl.LastFold === null) || ($impl.LastFold.about !== $impl.FoldOf(L))) {
           $impl.LastFold = $impl.NewFold();
+          $impl.LastFold.about = $impl.FoldOf(L);
           Into.appendChild($impl.LastFold.box);
         };
         $impl.PutInFold($impl.LastFold,L,date);
@@ -777,7 +1017,9 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
       if ($impl.LoadingOlder) {
         $impl.Top.textContent = window.t("Loading older lines...")}
        else if ($impl.More) {
-        $impl.Top.textContent = ""}
+        $impl.Top.replaceChildren(pas.myirc_shared.Button("small-link",window.t("Show older lines"),function () {
+          $impl.LoadOlder();
+        }))}
        else if ($impl.Lines.length === 0) {
         $impl.Top.textContent = window.t("Nothing here yet.")}
        else $impl.Top.textContent = window.t("This is the oldest line kept for you.");
@@ -802,10 +1044,33 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
       };
       $impl.Body.replaceChildren(Fresh);
       $impl.DrawTop();
+      $mod.MarkHere();
     };
     $impl.ToBottom = function () {
       pas.chat_shared.Stream.pinned = true;
       $impl.Box.scrollTop = $impl.Box.scrollHeight;
+    };
+    $impl.Standing = function (Nick, P) {
+      var Result = "";
+      if (!Boolean(P)) return window.t("%s is not here now",Nick);
+      if (Boolean(P.away)) {
+        Result = window.t("%s is here, but away",Nick)}
+       else Result = window.t("%s is here now",Nick);
+      if (P.rank !== "") Result = Result + " (" + window.t(P.rank) + ")";
+      return Result;
+    };
+    $impl.NameMenu = function (R, Anchor) {
+      var Nick = "";
+      var Head = null;
+      Head = null;
+      if (!Boolean(R.who)) {
+        Nick = Anchor.title}
+       else {
+        Nick = R.line.nick;
+        if (Boolean(R.now)) Nick = R.now;
+        if (R.who.classList.contains("m-here") || R.who.classList.contains("m-gone")) Head = pas.myirc_shared.El("div","when",R.about);
+      };
+      pas.myirc_shared.MessageMenu(Anchor,pas.myirc_people.PersonItems(Nick,R.line.self),Head,0,0);
     };
     $impl.Insert = function (L) {
       var I = 0;
@@ -835,7 +1100,7 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
           Again = true;
         };
         Drawn.push(L);
-        if ($impl.IsTalk(L)) {
+        if ($mod.IsTalk(L)) {
           Talk += 1;
           if (($impl.HiddenAfter > 0) && !pas.myirc_shared.Visible() && !L.self) {
             $impl.NewAfter = $impl.HiddenAfter;
@@ -845,7 +1110,7 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
         };
       };
       if (Drawn.length === 0) return;
-      if ($impl.Pinned && ($impl.Lines.length > 1500)) {
+      if ($impl.Pinned && ((($impl.Lines.length > 1500) && ($impl.Box.scrollHeight > (3 * $impl.Box.clientHeight))) || ($impl.Lines.length > 6000))) {
         $impl.Lines = $impl.Lines.slice($impl.Lines.length - 500);
         $impl.Known = new Set($impl.Lines.map(function (One, At, All) {
           var Result = undefined;
@@ -865,6 +1130,7 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
         };
         $impl.Body.appendChild(Fresh);
         $impl.DrawTop();
+        $mod.MarkHere();
       };
       if ($impl.Pinned) {
         $impl.ToBottom()}
@@ -873,6 +1139,7 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
         $impl.DrawDown();
       };
       $mod.MarkRead();
+      $impl.Fill();
     };
     $impl.Flush = function () {
       var List = null;
@@ -900,6 +1167,14 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
         return Nodes[I].dataset["id"];
       };
       return Result;
+    };
+    $impl.TooFew = function () {
+      var Result = false;
+      Result = ($impl.Box.clientHeight > 0) && ($impl.Box.scrollHeight <= ($impl.Box.clientHeight + 1));
+      return Result;
+    };
+    $impl.Fill = function () {
+      if ((pas.myirc_shared.Cur !== null) && $impl.TooFew() && ($impl.Lines.length < 6000)) $impl.LoadOlder();
     };
     $impl.LoadOlder = async function () {
       var Mine = 0;
@@ -950,7 +1225,10 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
         $impl.DrawTop();
         pas.chat_shared.Failed($e);
       };
-      if (Good && $impl.More && (($impl.Box.scrollHeight <= $impl.Box.clientHeight) || (!$impl.Pinned && ($impl.Box.scrollTop < 300)))) $impl.LoadOlder();
+      if (!Good) return;
+      if (!$impl.Pinned && ($impl.Box.scrollTop < 300)) {
+        $impl.LoadOlder()}
+       else $impl.Fill();
     };
     $impl.Scrolled = function (E) {
       var Was = false;
@@ -1030,14 +1308,19 @@ rtl.module("myirc_lines",["System","JS","Web","chat_shared","myirc_shared"],func
       Result.append(Row,pas.myirc_shared.El("div","when",window.t("Sent as a line everyone here sees")));
       return Result;
     };
-    $impl.LineMenu = function (L, Anchor, X, Y) {
+    $impl.LineMenu = function (R, Anchor, X, Y) {
       var Items = null;
       var Head = null;
+      var L = null;
+      var Nick = "";
+      L = R.line;
+      Nick = L.nick;
+      if (Boolean(R.now)) Nick = R.now;
       Items = new Array();
       Items.push(pas.myirc_shared.Item(window.t("Copy"),function () {
         $impl.CopyLine(L);
       },"copy",""));
-      if (!L.self && (L.nick !== "") && (pas.myirc_shared.CurNet !== null)) Items = Items.concat(pas.myirc_people.PersonItems(L.nick));
+      if (!L.self && (L.nick !== "") && (pas.myirc_shared.CurNet !== null)) Items = Items.concat(pas.myirc_people.PersonItems(Nick,false));
       Head = null;
       if (pas.myirc_shared.Cur.reactions && (pas.myirc_shared.Cur.kind !== "server") && !L.self && ((L.kind === "msg") || (L.kind === "action")) && (rtl.length(pas.myirc_shared.Data.reactions) > 0)) Head = $impl.Reactions(L);
       pas.myirc_shared.MessageMenu(Anchor,Items,Head,X,Y);
@@ -1096,7 +1379,7 @@ rtl.module("myirc_compose",["System","JS","Web","chat_shared","myirc_shared"],fu
       Words = pas.myirc_shared.Cur.problem;
       if (Words === "") Words = window.t("You are not in this channel.");
       Do_ = pas.myirc_shared.Button("",window.t("Join"),function () {
-        $mod.SayTo(pas.myirc_shared.Cur.id,"/join " + pas.myirc_shared.Cur.name);
+        $mod.SayTo(pas.myirc_shared.Cur.id,"/join " + pas.myirc_shared.Cur.name,false);
       });
     } else if ((pas.myirc_shared.CurNet.account !== "") && !pas.myirc_shared.CurNet.certificate) {
       Later = "later-" + String(pas.myirc_shared.CurNet.id);
@@ -1116,14 +1399,14 @@ rtl.module("myirc_compose",["System","JS","Web","chat_shared","myirc_shared"],fu
     if (Do_ !== null) $impl.Hint.appendChild(Do_);
     if (Not_ !== null) $impl.Hint.appendChild(Not_);
   };
-  this.SayTo = async function (Id, Words) {
+  this.SayTo = async function (Id, Words, Stay) {
     var Result = false;
     var Got = null;
     Result = false;
     try {
       Got = await pas.myirc_shared.Ask("/api/myirc/say",pas.JS.New(["buffer",Id,"text",Words]));
       Result = true;
-      if (Boolean(Got["open"])) pas.myirc_main.OpenWhenListed(rtl.trunc(Got["open"]));
+      if (Boolean(Got["open"]) && !Stay) pas.myirc_main.OpenWhenListed(rtl.trunc(Got["open"]));
       if (!pas.myirc_shared.LiveOn) pas.myirc_lines.CatchUp();
     } catch ($e) {
       pas.chat_shared.Failed($e);
@@ -1174,7 +1457,7 @@ rtl.module("myirc_compose",["System","JS","Web","chat_shared","myirc_shared"],fu
   };
   $mod.$implcode = function () {
     $impl.PASTE_ASKS = 3;
-    $impl.Commands = ["/away","/back","/ban","/close","/cs","/ignore","/invite","/join","/kick","/list","/me","/mode","/msg","/names","/nick","/notice","/ns","/part","/query","/quote","/topic","/unignore","/whois","/help"];
+    $impl.Commands = ["/away","/back","/ban","/bans","/close","/cs","/deop","/devoice","/ignore","/invite","/join","/kick","/kickban","/list","/me","/mode","/msg","/names","/nick","/notice","/ns","/op","/part","/query","/quiet","/quote","/topic","/unban","/unignore","/unquiet","/voice","/whois","/help"];
     $impl.Box = null;
     $impl.Hint = null;
     $impl.Composer = null;
@@ -1273,7 +1556,7 @@ rtl.module("myirc_compose",["System","JS","Web","chat_shared","myirc_shared"],fu
       Hide = $impl.Secret(Clean);
       $impl.Busy = true;
       $impl.Send.disabled = true;
-      Good = await $mod.SayTo(Id,Clean);
+      Good = await $mod.SayTo(Id,Clean,false);
       $impl.Busy = false;
       $impl.Send.disabled = false;
       if (Good) {
@@ -1549,7 +1832,7 @@ rtl.module("myirc_forms",["System","JS","Web","chat_shared","myirc_shared"],func
       Title = window.t("Change %s",N.name);
       Send = window.t("Save");
     };
-    D.$assign($impl.OpenDialog(Title,Send,[$impl.Field(window.t("Network"),Choice,""),Own,$impl.Field(window.t("Nick"),Nick,window.t("The name others see.")),$impl.Field(window.t("Fallback nick"),Alt,window.t("Used while the first is taken. Leave it empty to wait until your nick is free.")),$impl.Field(window.t("Real name"),Real,window.t("Optional. Everyone on the network can see it.")),pas.myirc_shared.El("p","dialognote",window.t("Your IRC password is not asked for and not stored. You log in by writing to NickServ; the server window shows how. Once logged in, you can have the site do it from then on, with a certificate."))],function () {
+    D.$assign($impl.OpenDialog(Title,Send,[$impl.Field(window.t("Network"),Choice,""),Own,$impl.Field(window.t("Nick"),Nick,window.t("The name others see.")),$impl.Field(window.t("Fallback nick"),Alt,window.t("Used while your first nick is taken. Leave it empty to wait until your first nick is free.")),$impl.Field(window.t("Real name"),Real,window.t("Optional. Everyone on the network can see it.")),pas.myirc_shared.El("p","dialognote",window.t("Your IRC password is not asked for and not stored. You log in by writing to NickServ; the server window shows how. Once logged in, you can have the site do it from then on, with a certificate."))],function () {
       Submit();
     }));
   };
@@ -1619,7 +1902,11 @@ rtl.module("myirc_forms",["System","JS","Web","chat_shared","myirc_shared"],func
     Add("/names, /list [pattern]",window.t("who is here, or which channels there are"));
     Add("/ignore [nick], /unignore nick",window.t("stop seeing what someone says, or see it again"));
     Add("/topic words",window.t("change the topic"));
-    Add("/invite, /kick, /ban, /mode",window.t("for those who run a channel"));
+    Add("/op, /deop, /voice, /devoice nick",window.t("give someone a rank, or take it away"));
+    Add("/kick nick [reason], /kickban nick [reason]",window.t("remove someone, or remove and ban them"));
+    Add("/ban, /unban nick or mask, /bans",window.t("ban someone, lift a ban, or list the bans"));
+    Add("/quiet, /unquiet nick",window.t("let someone read but not talk, if the network supports it"));
+    Add("/invite nick [#channel], /mode +m",window.t("invite someone, or change how the channel works"));
     Add("/ns words, /cs words",window.t("write to NickServ or ChanServ"));
     Add("/quote line",window.t("send a raw line to the server"));
     Add("/close",window.t("close this window"));
@@ -1647,7 +1934,7 @@ rtl.module("myirc_forms",["System","JS","Web","chat_shared","myirc_shared"],func
     Result.appendChild(pas.myirc_shared.El("summary","",window.t("First steps: your account on %s",N.name)));
     Result.appendChild(pas.myirc_shared.El("p","",window.t("You are not logged in to an account there. Many channels let you in without one. To use one, type these in the box below, with your own account, password and address filled in:")));
     List = pas.myirc_shared.El("ul",undefined,undefined);
-    List.append($impl.Step(window.t("Log in."),window.t("Your password is not stored here:"),["/msg NickServ IDENTIFY account password"],""),$impl.Step(window.t("Register."),window.t("With the nick you use now:"),["/msg NickServ REGISTER password email"],window.t("The network mails you what to do next.")),$impl.Step(window.t("Password lost."),window.t("The network mails you a way to set a new one:"),["/msg NickServ SENDPASS account"],window.t("This works on Libera.Chat; other networks may name it differently: /msg NickServ HELP lists what yours has.")));
+    List.append($impl.Step(window.t("Log in."),window.t("Your password is not stored here:"),["/msg NickServ IDENTIFY account password"],""),$impl.Step(window.t("Register."),window.t("With the nick you use now:"),["/msg NickServ REGISTER password email"],window.t("The network mails you what to do next.")),$impl.Step(window.t("Reset a lost password."),window.t("The network mails you a way to set a new one:"),["/msg NickServ SENDPASS account"],window.t("This works on Libera.Chat; other networks may name it differently: /msg NickServ HELP lists what yours has.")));
     Result.append(List,pas.myirc_shared.El("p","",window.t("Once you are logged in, a line over the message box offers to stay logged in without a password. The menu of this window has it too.")));
     pas.myirc_shared.Hear(Result,"toggle",function (E) {
       if (Result.open) {
@@ -1778,42 +2065,108 @@ rtl.module("myirc_list",["System","JS","Web","chat_shared","myirc_shared"],funct
   "use strict";
   var $mod = this;
   var $impl = $mod.$impl;
-  this.DrawGroup = function (Nav, Words) {
+  this.DrawList = function (Nav, Words) {
     var Result = 0;
-    var Rows = null;
     var N = null;
     var B = null;
-    var Line = null;
-    var Here = false;
-    var Named = false;
+    var Row = null;
+    var Badge = null;
     var Folded = false;
+    var Unseen = 0;
+    function Here(B) {
+      var Result = false;
+      Result = (pas.myirc_shared.Cur !== null) && (pas.myirc_shared.Cur.id === B.id);
+      return Result;
+    };
+    function Quiet(B) {
+      var Result = false;
+      Result = B.muted || (Here(B) && pas.myirc_shared.Visible());
+      return Result;
+    };
+    function Fits(B) {
+      var Result = false;
+      Result = (Words === "") || $mod.ShownName(B,N).toLowerCase().includes(Words,0);
+      return Result;
+    };
+    function AddBadge(Row, Count, Cls, Title) {
+      if (Count === 0) return;
+      Badge = pas.myirc_shared.El("span","badge" + Cls,$impl.Number(Count));
+      Badge.title = Title;
+      Row.querySelector(".rowmenu, .groupfold").before(Badge);
+    };
+    function Queries(Services, Title, Key) {
+      var Q = null;
+      var Head = null;
+      var Closed = false;
+      var Count = 0;
+      Head = null;
+      Count = 0;
+      Closed = (Words === "") && pas.chat_sidebar.GroupFolded(Key,Services);
+      for (var $in = N.buffers, $l = 0, $end = rtl.length($in) - 1; $l <= $end; $l++) {
+        Q = $in[$l];
+        if ((Q.kind !== "query") || ($impl.IsService(Q) !== Services) || !Fits(Q)) continue;
+        if (Head === null) {
+          Head = pas.chat_sidebar.GroupHead(Title,Key,Services);
+          Head.classList.add("ircsub");
+          Nav.appendChild(Head);
+        };
+        if (Closed && !Quiet(Q)) Count = Count + Q.unread;
+        if (!Closed || Here(Q)) Nav.appendChild($impl.WindowRow(Q,N));
+      };
+      if (Count === 0) return;
+      Badge = pas.myirc_shared.El("span","badge",$impl.Number(Count));
+      if (!Services) Badge.classList.add("mention");
+      Badge.title = window.tn(Count,"%d unread message","%d unread messages");
+      Head.appendChild(Badge);
+    };
+    if (pas.myirc_shared.Data === null) return -1;
     Result = 0;
-    if (pas.myirc_shared.Data === null) return Result;
-    Folded = pas.chat_sidebar.GroupFolded($impl.GROUP,false);
-    Rows = document.createDocumentFragment();
     for (var $in = pas.myirc_shared.Data.networks, $l = 0, $end = rtl.length($in) - 1; $l <= $end; $l++) {
       N = $in[$l];
-      Named = rtl.length(pas.myirc_shared.Data.networks) === 1;
+      Folded = (Words === "") && pas.chat_sidebar.GroupFolded($impl.NetKey(N),false);
+      Unseen = 0;
       for (var $in1 = N.buffers, $l1 = 0, $end1 = rtl.length($in1) - 1; $l1 <= $end1; $l1++) {
         B = $in1[$l1];
-        Here = (pas.myirc_shared.Cur !== null) && (pas.myirc_shared.Cur.id === B.id);
-        if (!B.muted && !(Here && pas.myirc_shared.Visible())) if (B.kind === "query") {
-          Result = Result + B.unread}
-         else Result = Result + B.mentions;
-        if (Words !== "") {
-          if (!B.name.toLowerCase().includes(Words,0)) continue;
-        } else if (Folded && !Here) continue;
-        if (!Named) {
-          Line = pas.myirc_shared.El("div","ircnet",undefined);
-          Line.append(pas.myirc_shared.El("bdi","",N.name),$impl.Dot(N));
-          Rows.appendChild(Line);
-          Named = true;
+        if (!Quiet(B)) {
+          Result = Result + $impl.ForMe(B);
+          if (Folded && (B.kind !== "server")) Unseen = Unseen + $impl.ForMe(B);
         };
-        Rows.appendChild($impl.WindowRow(B,N));
       };
+      Row = null;
+      for (var $in2 = N.buffers, $l2 = 0, $end2 = rtl.length($in2) - 1; $l2 <= $end2; $l2++) {
+        B = $in2[$l2];
+        if (Fits(B)) Row = Nav;
+      };
+      if (Row === null) continue;
+      Row = null;
+      for (var $in3 = N.buffers, $l3 = 0, $end3 = rtl.length($in3) - 1; $l3 <= $end3; $l3++) {
+        B = $in3[$l3];
+        if (B.kind === "server") Row = $impl.WindowRow(B,N);
+      };
+      if (Row !== null) {
+        AddBadge(Row,Unseen," mention",window.t("Mentions and private messages"));
+        Nav.appendChild(Row);
+      };
+      for (var $in4 = N.buffers, $l4 = 0, $end4 = rtl.length($in4) - 1; $l4 <= $end4; $l4++) {
+        B = $in4[$l4];
+        if ((B.kind === "channel") && Fits(B) && (!Folded || Here(B))) Nav.appendChild($impl.WindowRow(B,N));
+      };
+      if (Folded) {
+        for (var $in5 = N.buffers, $l5 = 0, $end5 = rtl.length($in5) - 1; $l5 <= $end5; $l5++) {
+          B = $in5[$l5];
+          if ((B.kind === "query") && Here(B)) Nav.appendChild($impl.WindowRow(B,N));
+        };
+        continue;
+      };
+      Queries(false,window.t("Private"),$impl.NetKey(N) + "-private");
+      Queries(true,window.t("Services"),$impl.NetKey(N) + "-services");
     };
-    Nav.appendChild($impl.Head(Result));
-    Nav.appendChild(Rows);
+    if ((Words !== "") || (rtl.length(pas.myirc_shared.Data.networks) >= pas.myirc_shared.Data.nets_max)) return Result;
+    Row = pas.myirc_shared.Button("small-link ircaddnet","",function () {
+      pas.myirc_forms.NetworkForm(null);
+    });
+    Row.append(pas.chat_shared.Icon("plus"),pas.myirc_shared.El("span","",window.t("Add a network")));
+    Nav.appendChild(Row);
     return Result;
   };
   this.KeepLogin = function (N) {
@@ -1840,7 +2193,7 @@ rtl.module("myirc_list",["System","JS","Web","chat_shared","myirc_shared"],funct
         pas.myirc_main.SetActive(N,true);
       },"beam",""));
       if (N.certificate) {
-        Items.push(pas.myirc_shared.Item(window.t("Stop logging in by itself"),function () {
+        Items.push(pas.myirc_shared.Item(window.t("Stop logging in automatically"),function () {
           $impl.ForgetLogin(N);
         },"lock",""))}
        else if ((N.state === "on") && (N.account !== "")) Items.push(pas.myirc_shared.Item(window.t("Stay logged in without a password"),function () {
@@ -1893,7 +2246,6 @@ rtl.module("myirc_list",["System","JS","Web","chat_shared","myirc_shared"],funct
     return Result;
   };
   $mod.$implcode = function () {
-    $impl.GROUP = "myirc";
     $impl.Timer = 0;
     $impl.Change = async function (What, Fields, Done) {
       try {
@@ -1925,8 +2277,8 @@ rtl.module("myirc_list",["System","JS","Web","chat_shared","myirc_shared"],funct
       $impl.Change("network/delete",pas.JS.New(["id",N.id]),"");
     };
     $impl.ForgetLogin = function (N) {
-      if (!window.confirm(window.t("Stop logging in to %s by itself? You then log in with your password after each connect.",N.name))) return;
-      $impl.Change("login/forget",pas.JS.New(["id",N.id]),window.t("The certificate is gone. This site no longer logs in to %s for you.",N.name));
+      if (!window.confirm(window.t("Stop logging in to %s automatically? You will then log in with your password each time you connect.",N.name))) return;
+      $impl.Change("login/forget",pas.JS.New(["id",N.id]),window.t("The certificate is deleted. This site no longer logs in to %s for you.",N.name));
     };
     $impl.Number = function (N) {
       var Result = "";
@@ -1935,12 +2287,39 @@ rtl.module("myirc_list",["System","JS","Web","chat_shared","myirc_shared"],funct
        else Result = String(N);
       return Result;
     };
+    $impl.NetKey = function (N) {
+      var Result = "";
+      Result = "irc-" + String(N.id);
+      return Result;
+    };
+    $impl.IsService = function (B) {
+      var Result = false;
+      Result = (B.kind === "query") && (new RegExp("^(nick|chan|sasl|memo|host|group|bot|oper|help|info|stat|alis)serv$|^alis$","i")).test(B.name);
+      return Result;
+    };
+    $impl.ForMe = function (B) {
+      var Result = 0;
+      Result = B.mentions;
+      if ($impl.IsService(B)) {
+        Result = 0}
+       else if (B.kind === "query") Result = B.unread;
+      return Result;
+    };
+    $impl.Dot = function (N) {
+      var Result = null;
+      Result = pas.myirc_shared.El("span","dot " + pas.myirc_main.StateDot(N),undefined);
+      Result.title = pas.myirc_main.StateWords(N);
+      Result.setAttribute("role","img");
+      Result.setAttribute("aria-label",pas.myirc_main.StateWords(N));
+      return Result;
+    };
     $impl.WindowRow = function (B, N) {
       var Result = null;
       var Name = "";
       var Sign = "";
       var Waiting = 0;
       var More = null;
+      var Add = null;
       var Badge = null;
       var Here = false;
       Result = pas.chat_shared.Link(pas.myirc_main.WindowUrl(B.id),"room",undefined);
@@ -1951,8 +2330,9 @@ rtl.module("myirc_list",["System","JS","Web","chat_shared","myirc_shared"],funct
       Name = B.name;
       Sign = "";
       if (B.kind === "server") {
-        Name = window.t("Server");
-        Sign = "*";
+        Name = N.name;
+        Result.classList.add("ircnet");
+        Result.title = window.t("Open the server window");
       } else if (B.kind === "channel") {
         if (!B.joined) Result.classList.add("gone");
         if (Name.charAt(0) === "#") {
@@ -1960,14 +2340,16 @@ rtl.module("myirc_list",["System","JS","Web","chat_shared","myirc_shared"],funct
           Name = Name.slice(1);
         };
       };
-      if (B.kind === "query") {
+      if (B.kind === "server") {
+        Result.appendChild(pas.chat_sidebar.FoldButton("",$impl.NetKey(N),false))}
+       else if (B.kind === "query") {
         Result.appendChild(pas.chat_shared.Avatar(Name,"","tiny"))}
        else Result.appendChild(pas.myirc_shared.El("span","sigil",Sign));
       Result.appendChild(pas.myirc_shared.El("bdi","name",Name));
+      if (B.kind === "server") Result.appendChild($impl.Dot(N));
       if (B.problem !== "") Result.title = B.problem;
       if (!B.muted && !(Here && pas.myirc_shared.Visible())) {
-        Waiting = B.mentions;
-        if (B.kind === "query") Waiting = B.unread;
+        Waiting = $impl.ForMe(B);
         if (B.unread > 0) Result.classList.add("unread");
         if (Waiting > 0) {
           Badge = pas.myirc_shared.El("span","badge mention",$impl.Number(Waiting));
@@ -1987,57 +2369,156 @@ rtl.module("myirc_list",["System","JS","Web","chat_shared","myirc_shared"],funct
         pas.chat_shared.PopMenu(More,$mod.WindowItems(B,N),undefined);
       });
       Result.appendChild(More);
-      return Result;
-    };
-    $impl.Dot = function (N) {
-      var Result = null;
-      Result = pas.myirc_shared.El("span","dot " + pas.myirc_main.StateDot(N),undefined);
-      Result.title = pas.myirc_main.StateWords(N);
-      Result.setAttribute("role","img");
-      Result.setAttribute("aria-label",pas.myirc_main.StateWords(N));
-      return Result;
-    };
-    $impl.AddItems = function () {
-      var Result = null;
-      var Items = null;
-      var N = null;
-      function Join(N) {
-        Items.push(pas.myirc_shared.Item(window.t("Join a channel on %s",N.name),function () {
-          pas.myirc_forms.JoinForm(N);
-        },"plus",""));
-      };
-      Items = new Array();
-      for (var $in = pas.myirc_shared.Data.networks, $l = 0, $end = rtl.length($in) - 1; $l <= $end; $l++) {
-        N = $in[$l];
-        Join(N);
-      };
-      if (rtl.length(pas.myirc_shared.Data.networks) < pas.myirc_shared.Data.nets_max) Items.push(pas.myirc_shared.Item(window.t("Add a network"),function () {
-        pas.myirc_forms.NetworkForm(null);
-      },"plus",""));
-      Result = Items;
-      return Result;
-    };
-    $impl.Head = function (Waiting) {
-      var Result = null;
-      var Badge = null;
-      var Add = null;
-      Result = pas.chat_sidebar.GroupHead(window.t("My IRC"),$impl.GROUP,false);
-      if (rtl.length(pas.myirc_shared.Data.networks) === 1) Result.appendChild($impl.Dot(pas.myirc_shared.Data.networks[0]));
-      if (pas.chat_sidebar.GroupFolded($impl.GROUP,false) && (Waiting > 0)) {
-        Badge = pas.myirc_shared.El("span","badge mention",$impl.Number(Waiting));
-        Badge.title = window.t("Mentions and private messages");
-        Result.appendChild(Badge);
-      };
-      if ($impl.AddItems().length === 0) return Result;
-      Add = pas.myirc_shared.IconBtn("plus",window.t("Join a channel or add a network"),"small");
+      if (B.kind !== "server") return Result;
+      Add = pas.myirc_shared.IconBtn("plus",window.t("Join a channel on %s",N.name),"small");
       pas.myirc_shared.Hear(Add,"click",function (E) {
-        pas.chat_shared.PopMenu(Add,$impl.AddItems(),undefined);
+        E.preventDefault();
+        E.stopPropagation();
+        pas.myirc_forms.JoinForm(N);
       });
       Result.appendChild(Add);
       return Result;
     };
   };
 },["chat_sidebar","myirc_main","myirc_forms"]);
+rtl.module("myirc_search",["System","JS","Web","chat_shared","myirc_shared"],function () {
+  "use strict";
+  var $mod = this;
+  var $impl = $mod.$impl;
+  this.SearchButton = function () {
+    var Result = null;
+    Result = pas.myirc_shared.IconBtn("search",window.t("Search in %s",pas.myirc_shared.Cur.name),"searchbtn");
+    Result.dataset["words"] = window.t("Search");
+    pas.myirc_shared.Hear(Result,"click",function (E) {
+      $impl.Open();
+    });
+    return Result;
+  };
+  $mod.$implcode = function () {
+    $impl.AROUND = 6;
+    $impl.Open = function () {
+      var B = null;
+      var Box = null;
+      var Results = null;
+      var Input = null;
+      var Timer = 0;
+      var Asked = 0;
+      function Hit(L, Beside) {
+        var Result = null;
+        var Who = null;
+        var Words = null;
+        var Cls = "";
+        Cls = "irchit";
+        if (Beside) Cls = Cls + " near";
+        Result = pas.myirc_shared.El("div",Cls,undefined);
+        Result.dataset["id"] = String(L.id);
+        Who = pas.myirc_shared.El("div","hitwho",undefined);
+        Who.append(pas.myirc_shared.El("bdi",pas.myirc_shared.NickClass(L.nick),pas.myirc_shared.PlainText(L.nick)),pas.myirc_shared.El("time","",window.dateTimeText(L.at)));
+        Words = pas.myirc_shared.El("div","words",undefined);
+        Words.dir = "auto";
+        pas.myirc_shared.PutText(Words,L.text);
+        Result.append(Who,Words);
+        return Result;
+      };
+      function Near(Rest) {
+        var Result = undefined;
+        Result = pas.chat_shared.Get("/api/myirc/lines?buffer=" + String(B.id) + Rest + "&limit=" + String(6));
+        return Result;
+      };
+      async function Around$1(Node, L) {
+        var Before = null;
+        var After = null;
+        var Part = null;
+        function Add(List, Into) {
+          var I = 0;
+          for (var $l = 0, $end = List.length - 1; $l <= $end; $l++) {
+            I = $l;
+            if ((List[I].id !== L.id) && pas.myirc_lines.IsTalk(List[I])) Into.appendChild(Hit(List[I],true));
+          };
+        };
+        if (pas.myirc_lines.ShowLine(L.id) || Node.classList.contains("open")) return;
+        Node.classList.add("open");
+        try {
+          Before = await Near("&before=" + String(L.id));
+          After = await Near("&after=" + String(L.id));
+          if (!Node.isConnected) return;
+          Part = pas.myirc_shared.El("div",undefined,undefined);
+          Add(Before.lines,Part);
+          Node.before(Part);
+          Part = pas.myirc_shared.El("div",undefined,undefined);
+          Add(After.lines,Part);
+          Node.after(Part);
+        } catch ($e) {
+          Node.classList.remove("open");
+          pas.chat_shared.Failed($e);
+        };
+      };
+      async function Show(Words, Before, Turn) {
+        var Url = "";
+        var Found = null;
+        var Older = null;
+        var I = 0;
+        function Add(L) {
+          var Node = null;
+          Node = Hit(L,false);
+          Node.title = window.t("Show what was said around it");
+          pas.myirc_shared.Hear(Node,"click",function (E) {
+            if (E.target.closest("a") === null) Around$1(Node,L);
+          });
+          Results.appendChild(Node);
+        };
+        Url = "/api/myirc/search?buffer=" + String(B.id) + "&q=" + pas.chat_shared.Enc(Words);
+        if (Before > 0) Url = Url + "&before=" + String(Before);
+        try {
+          Found = await pas.chat_shared.Get(Url);
+          if (Turn !== Asked) return;
+          if (Before === 0) Results.replaceChildren();
+          if ((Before === 0) && (Found.lines.length === 0)) Results.appendChild(pas.myirc_shared.El("p","notice",window.t("Nothing found.")));
+          for (var $l = 0, $end = Found.lines.length - 1; $l <= $end; $l++) {
+            I = $l;
+            Add(Found.lines[I]);
+          };
+          if (!Found.more) return;
+          Older = pas.myirc_shared.Button("small-link irchitmore",window.t("Show older ones"),function () {
+            Older.remove();
+            Show(Words,Found.lines[Found.lines.length - 1].id,Turn);
+          });
+          Results.appendChild(Older);
+        } catch ($e) {
+          if (Turn === Asked) pas.chat_shared.Failed($e);
+        };
+      };
+      function Run() {
+        var Words = "";
+        Words = Input.value.trim();
+        Asked += 1;
+        if (Words.length < 2) {
+          Results.replaceChildren()}
+         else Show(Words,0,Asked);
+      };
+      B = pas.myirc_shared.Cur;
+      Timer = 0;
+      Asked = 0;
+      Box = pas.chat_shared.OpenPanel(window.t("Search"),"search");
+      Input = pas.myirc_shared.El("input",undefined,undefined);
+      Input.type = "search";
+      Input.placeholder = window.t("Search in %s",B.name);
+      Input.setAttribute("aria-label",Input.placeholder);
+      pas.myirc_shared.Hear(Box.querySelector("header .iconbtn"),"click",function (E) {
+        pas.myirc_people.ShowPeople();
+      });
+      Results = pas.myirc_shared.El("div","threadlist irchits",undefined);
+      Box.append(Input,Results);
+      pas.myirc_shared.Hear(Input,"input",function (E) {
+        window.clearTimeout(Timer);
+        Timer = window.setTimeout(function () {
+          Run();
+        },300);
+      });
+      Input.focus();
+    };
+  };
+},["myirc_lines","myirc_people"]);
 rtl.module("myirc_main",["System","JS","Web","chat_shared","myirc_shared"],function () {
   "use strict";
   var $mod = this;
@@ -2191,6 +2672,7 @@ rtl.module("myirc_main",["System","JS","Web","chat_shared","myirc_shared"],funct
     Titles = pas.myirc_shared.El("div","titles",undefined);
     Titles.append(Name,Topic);
     Tools = pas.myirc_shared.El("div","headtools",undefined);
+    if (pas.myirc_shared.Cur.kind !== "server") Tools.appendChild(pas.myirc_search.SearchButton());
     if (pas.myirc_shared.Cur.kind === "channel") Tools.appendChild(pas.myirc_people.PeopleButton());
     More = pas.myirc_shared.IconBtn("down",window.t("More"),"");
     pas.myirc_shared.Hear(More,"click",function (E) {
@@ -2239,7 +2721,7 @@ rtl.module("myirc_main",["System","JS","Web","chat_shared","myirc_shared"],funct
       if (N.state !== "on") return Result;
       Result = Result + ". " + window.t("You are %s.",N.me);
       if (N.account !== "") Result = Result + " " + window.t("Logged in as %s.",N.account);
-      if (N.certificate) Result = Result + " " + window.t("It logs in by itself.");
+      if (N.certificate) Result = Result + " " + window.t("The site logs you in automatically.");
       if (!pas.myirc_shared.SameName(N.me,N.nick)) Result = Result + " " + window.t("The nick you want is %s.",N.nick);
       return Result;
     };
@@ -2316,7 +2798,7 @@ rtl.module("myirc_main",["System","JS","Web","chat_shared","myirc_shared"],funct
       };
     };
   };
-},["myirc_list","myirc_lines","myirc_people","myirc_compose","myirc_forms"]);
+},["myirc_list","myirc_lines","myirc_people","myirc_compose","myirc_forms","myirc_search"]);
 rtl.module("MyIrcPage",["System","JS","Web"],function () {
   "use strict";
   var $mod = this;
@@ -2408,7 +2890,7 @@ rtl.module("MyIrcPage",["System","JS","Web"],function () {
     pas.chat_shared.Me.my_irc = true;
     pas.myirc_lines.StartLines();
     pas.myirc_compose.StartCompose();
-    pas.chat_shared.Extras.groups.unshift(pas.JS.New(["draw",pas.myirc_list.DrawGroup]));
+    pas.chat_shared.Extras.groups.unshift(pas.JS.New(["key","myirc","tab",window.t("My IRC"),"path","/my-irc","draw",pas.myirc_list.DrawList]));
     pas.chat_shared.C.parts.push(pas.JS.New(["start",$impl.StartPart,"view",$impl.ViewPart,"open",$impl.OpenPart,"owns",$impl.Owns,"leave",pas.myirc_main.Leave,"heard",$impl.Heard]));
   };
 },["chat_shared","myirc_shared","myirc_main","myirc_list","myirc_lines","myirc_people","myirc_compose"]);

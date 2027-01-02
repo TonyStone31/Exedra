@@ -19,6 +19,8 @@ procedure RestPeople;
 // Whether the people of an IRC channel stand beside it: the window is wide
 // and the reader has not closed them.
 function PeopleRest: boolean;
+function RankHead(const Rank: string; Count: NativeInt): TEl;
+function RankMark(const Rank: string): TEl;
 procedure KeepResting(const Choice: string);
 procedure HereChanged;
 procedure Command(const Text: string); async;
@@ -194,9 +196,29 @@ var
   procedure Show; async;
   var
     Data: TPresent;
-    P: TPerson;
-    Row, Who: TEl;
     N: NativeInt;
+
+    procedure AddRank(const Rank: string);
+    var
+      P: TPerson;
+      Row, Who: TEl;
+      Found: TJSArray;
+      I: NativeInt;
+    begin
+      Found := TJSArray(JSValue(Data.people)).filter(function(One: JSValue; Index: NativeInt; All: TJSArray): boolean begin Result := TPerson(One).rank = Rank; end);
+      if Found.length = 0 then Exit;
+      List.appendChild(RankHead(Rank, Found.length));
+      for I := 0 to Found.length - 1 do
+      begin
+        P := TPerson(Found[I]);
+        Row := El('div', 'person');
+        Who := El('span', 'who');
+        Who.append(RankMark(Rank), El('span', 'nick', P.name));
+        Row.appendChild(Who);
+        List.appendChild(Row);
+      end;
+    end;
+
   begin
     if not document.hidden then
       try
@@ -205,17 +227,11 @@ var
         if Data.count < 0 then There.textContent := '' else There.textContent := String(JSValue(Data.count));
         N := List.scrollTop;
         List.replaceChildren;
-        if Data.count < 0 then List.appendChild(El('p', 'notice', T('The list from IRC is not here yet.')))
+        if Data.count < 0 then List.appendChild(El('p', 'notice', T('The list from IRC has not arrived yet.')))
         else if Me.name = '' then List.appendChild(El('p', 'notice', T('Sign in to see their names.')));
-        for P in Data.people do
-        begin
-          Row := El('div', 'person');
-          Who := El('span', 'who');
-          Who.append(Avatar(P.name, '', 'tiny'), El('span', 'nick', P.name));
-          Row.appendChild(Who);
-          if P.rank <> '' then Row.appendChild(El('span', 'role', T(P.rank)));
-          List.appendChild(Row);
-        end;
+        AddRank('operator');
+        AddRank('voice');
+        AddRank('');
         List.scrollTop := N;
       except
         // the next round asks again
@@ -245,6 +261,29 @@ begin
   Box.appendChild(El('div', 'memberlist herelist'));
   HereChanged;
   Show;
+end;
+
+// Over those of one rank in a channel on IRC, with how many they are.
+function RankHead(const Rank: string; Count: NativeInt): TEl;
+var
+  Words: string;
+begin
+  if Rank = 'operator' then Words := T('Operators')
+  else if Rank = 'voice' then Words := T('Voice')
+  else Words := T('Everyone else');
+  Result := El('h5', '', Words + ' ' + String(JSValue(Count)));
+end;
+
+// What IRC writes before the name of somebody of that rank.
+function RankMark(const Rank: string): TEl;
+begin
+  Result := El('b', 'rank');
+  if Rank = 'operator' then Result.textContent := '@'
+  else if Rank = 'voice' then
+  begin
+    Result.textContent := '+';
+    Result.classList.add('voice');
+  end;
 end;
 
 // On a wide window a relayed channel opens with its people beside it.
@@ -290,7 +329,7 @@ var
       Row.appendChild(El('span', 'role', TJSString(P.roles).replace('room-moderator', T('moderator'))));
     if Info.&private and MayHere('kick') and not Truthy(P.owner) and (P.name <> Me.name) then
     begin
-      Out := El('button', 'small-link', T('Take out'));
+      Out := El('button', 'small-link', T('Remove'));
       TJSHTMLButtonElement(TJSElement(Out))._type := 'button';
       Out.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent) async
         begin
@@ -560,7 +599,7 @@ begin
   Input.value := AllWords;
   Results := El('div', 'findall-hits');
   Stream.append(Input, El('p', 'notice',
-    T('Looks in every channel you can read. A private conversation is searched from inside it.')), Results);
+    T('This searches every channel you can read. To search a private conversation, open it and search there.')), Results);
   Timer := 0;
   Asked := 0;
   Input.addEventListener('input', TJSRawEventHandler(procedure(E: TJSEvent)
@@ -597,7 +636,7 @@ var
         There := TEl(Stream.querySelector('.msg[data-id="' + String(M['id']) + '"]'));
         if not Truthy(There) or (S.dm <> WithName) then
         begin
-          Toast(T('That message is further back.'));
+          Toast(T('That message is older than the ones shown here.'));
           Exit;
         end;
         Flash(There);

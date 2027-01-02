@@ -257,7 +257,7 @@ begin
   D := OpenDialog(Title, Send, [
     Field(T('Network'), Choice), Own,
     Field(T('Nick'), Nick, T('The name others see.')),
-    Field(T('Fallback nick'), Alt, T('Used while the first is taken. Leave it empty to wait until your nick is free.')),
+    Field(T('Fallback nick'), Alt, T('Used while your first nick is taken. Leave it empty to wait until your first nick is free.')),
     Field(T('Real name'), Real, T('Optional. Everyone on the network can see it.')),
     El('p', 'dialognote', T('Your IRC password is not asked for and not stored. You log in by writing to NickServ; the server window shows how. Once logged in, you can have the site do it from then on, with a certificate.'))],
     procedure begin Submit; end);
@@ -342,7 +342,7 @@ begin
   List.append(
     Step(T('Log in.'), T('Your password is not stored here:'), ['/msg NickServ IDENTIFY account password']),
     Step(T('Register.'), T('With the nick you use now:'), ['/msg NickServ REGISTER password email'], T('The network mails you what to do next.')),
-    Step(T('Password lost.'), T('The network mails you a way to set a new one:'), ['/msg NickServ SENDPASS account'],
+    Step(T('Reset a lost password.'), T('The network mails you a way to set a new one:'), ['/msg NickServ SENDPASS account'],
       T('This works on Libera.Chat; other networks may name it differently: /msg NickServ HELP lists what yours has.')));
   Result.append(List, El('p', '', T('Once you are logged in, a line over the message box offers to stay logged in without a password. The menu of this window has it too.')));
   Hear(Result, 'toggle', procedure(E: TJSEvent)
@@ -386,7 +386,11 @@ begin
   Add('/names, /list [pattern]', T('who is here, or which channels there are'));
   Add('/ignore [nick], /unignore nick', T('stop seeing what someone says, or see it again'));
   Add('/topic words', T('change the topic'));
-  Add('/invite, /kick, /ban, /mode', T('for those who run a channel'));
+  Add('/op, /deop, /voice, /devoice nick', T('give someone a rank, or take it away'));
+  Add('/kick nick [reason], /kickban nick [reason]', T('remove someone, or remove and ban them'));
+  Add('/ban, /unban nick or mask, /bans', T('ban someone, lift a ban, or list the bans'));
+  Add('/quiet, /unquiet nick', T('let someone read but not talk, if the network supports it'));
+  Add('/invite nick [#channel], /mode +m', T('invite someone, or change how the channel works'));
   Add('/ns words, /cs words', T('write to NickServ or ChanServ'));
   Add('/quote line', T('send a raw line to the server'));
   Add('/close', T('close this window'));

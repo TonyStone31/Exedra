@@ -25,6 +25,11 @@
       </Resources>
       <UseAppBundle Value="False"/>
     </General>
+    <VersionInfo>
+      <UseVersionInfo Value="True"/>
+      <MinorVersionNr Value="1"/>
+      <StringTable CompanyName="Tony Stone" FileDescription="A chat client for Exedra sites" ProductName="Exedra Desktop" ProductVersion="0.1.0"/>
+    </VersionInfo>
     <BuildModes>
       <Item Name="Default" Default="True"/>
       <Item Name="Release">
@@ -172,9 +177,9 @@
       <Unit>
         <Filename Value="deskfind.pas"/>
         <IsPartOfProject Value="True"/>
-        <ComponentName Value="FindForm"/>
+        <ComponentName Value="FindFrame"/>
         <HasResources Value="True"/>
-        <ResourceBaseClass Value="Form"/>
+        <ResourceBaseClass Value="Frame"/>
         <UnitName Value="DeskFind"/>
       </Unit>
       <Unit>
@@ -256,6 +261,40 @@
         <Filename Value="deskpictures.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="DeskPictures"/>
+      </Unit>
+      <Unit>
+        <Filename Value="deskside.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="DeskSide"/>
+      </Unit>
+      <Unit>
+        <Filename Value="deskirc.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="DeskIrc"/>
+      </Unit>
+      <Unit>
+        <Filename Value="deskircview.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="IrcFrame"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Frame"/>
+        <UnitName Value="DeskIrcView"/>
+      </Unit>
+      <Unit>
+        <Filename Value="deskircnet.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="IrcNetForm"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+        <UnitName Value="DeskIrcNet"/>
+      </Unit>
+      <Unit>
+        <Filename Value="deskircjoin.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="IrcJoinForm"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+        <UnitName Value="DeskIrcJoin"/>
       </Unit>
     </Units>
   </ProjectOptions>

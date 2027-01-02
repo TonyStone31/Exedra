@@ -58,7 +58,7 @@ begin
   Log('Error: ' + AnException.Message + Where);
   AResponse.Code := 500;
   AResponse.ContentType := 'text/plain; charset=utf-8';
-  AResponse.Content := 'Something went wrong here. It is in the log.';
+  AResponse.Content := 'Something went wrong on the server. The error is in the log.';
   if AnException is EHTTP then
     if (EHTTP(AnException).StatusCode >= 400) and (EHTTP(AnException).StatusCode < 500) then
     begin

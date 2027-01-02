@@ -17,6 +17,8 @@ procedure NotifyNews(Rooms, Dms: TJSArray);
 // The heading of a group: its name folds and opens the group, and the
 // browser keeps which (Key).  Closed is how a group starts.
 function GroupHead(const Title, Key: string; Closed: boolean = False): TEl;
+// The button in it; without a Title only its arrow.
+function FoldButton(const Title, Key: string; Closed: boolean = False): TEl;
 function GroupFolded(const Key: string; Closed: boolean = False): boolean;
 procedure Start;
 
@@ -35,7 +37,9 @@ type
     title: string;
     key: JSValue;             // what its fold is kept under, the title when there is none
     closed: boolean;          // folded until the member opens it
-    draw: TJSFunction;        // draws the whole group itself, and says how much waits in it
+    draw: TJSFunction;        // draws the whole group itself, and says how much waits in it; below 0: not there
+    tab: string;              // has a tab of its own over the list, called this
+    path: string;             // with it: how the addresses of what is in it start
     test: TJSArrayCallBack;
     sigil: JSValue;
     button: TJSObject;
@@ -74,11 +78,18 @@ type
   end;
 
 const
+  CHAT_TAB = 'chat';
+  ADMIN_TAB = 'admin';
+  ADMIN_PATH = '/admin';
   HOLD_MS = 500;
   HOLD_SLIP = 10;
 
 var
   Groups: TJSArray;
+  Tab: string = CHAT_TAB;     // the one open, a group's key or one of the two above
+  PlaceWas: string = '';      // the address it was opened for
+  TabsWere: string = '';      // what the tabs were drawn from
+  Scrolls: TJSObject;         // how far each tab's list was scrolled
   Hold: THold;
   // Members found for the words in the jump box, to start a private chat with.
   People: TJSArray;
@@ -129,22 +140,23 @@ begin
   end;
 end;
 
-function GroupHead(const Title, Key: string; Closed: boolean): TEl;
-var
-  Name: TEl;
+function FoldButton(const Title, Key: string; Closed: boolean): TEl;
 begin
-  Result := El('div', 'group');
-  Name := El('button', 'groupfold');
-  TCtl(Name).&type := 'button';
-  Name.dataset['group'] := Key;
-  Name.append(El('span', '', Title), Icon('down'));
-  Name.setAttribute('aria-expanded', String(JSValue(not GroupFolded(Key, Closed))));
-  Name.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent)
+  Result := El('button', 'groupfold');
+  TCtl(Result).&type := 'button';
+  Result.dataset['group'] := Key;
+  if Title <> '' then Result.appendChild(El('span', '', Title));
+  Result.appendChild(Icon('down'));
+  Result.setAttribute('aria-expanded', String(JSValue(not GroupFolded(Key, Closed))));
+  Result.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent)
     var
       Value: string;
       I: NativeInt;
       Heads: TJSNodeList;
     begin
+      // it may be on a row that is a link
+      E.preventDefault;
+      E.stopPropagation;
       if GroupFolded(Key, Closed) then Value := 'open' else Value := 'closed';
       try
         window.localStorage.setItem('fold-' + Key, Value);
@@ -156,7 +168,12 @@ begin
       for I := 0 to Heads.length - 1 do
         if TEl(Heads[I]).dataset['group'] = Key then TEl(Heads[I]).focus;
     end));
-  Result.appendChild(Name);
+end;
+
+function GroupHead(const Title, Key: string; Closed: boolean): TEl;
+begin
+  Result := El('div', 'group');
+  Result.appendChild(FoldButton(Title, Key, Closed));
 end;
 
 procedure LeaveRoom(R: TRoom); async; forward;
@@ -185,9 +202,104 @@ begin
   Result := Items;
 end;
 
+// -------------------------------------------------------------- the tabs
+
+// Which tab is open.  It follows the place shown: opening a page opens the
+// tab it is in, and then the member may look into another one.
+procedure FollowPlace(Tabs: TJSArray);
+var
+  Path: string;
+  I: NativeInt;
+begin
+  Path := SiteBase.path;
+  if Path = PlaceWas then Exit;
+  PlaceWas := Path;
+  Tab := CHAT_TAB;
+  if Path = ADMIN_PATH then Tab := ADMIN_TAB;
+  for I := 0 to Tabs.length - 1 do
+    if TJSString(Path).startsWith(TGroup(Tabs[I]).path) then Tab := String(TGroup(Tabs[I]).key);
+end;
+
+procedure OpenTab(const Key: string);
+begin
+  Tab := Key;
+  // a page still opening does not take the choice back
+  PlaceWas := SiteBase.path;
+  if (Key = ADMIN_TAB) and (SiteBase.path <> ADMIN_PATH) then Route(ADMIN_PATH, True) else RenderSide;
+end;
+
+// The tabs over the list, for a member who has more than the chat there;
+// Counts has what waits in each, News whether the chat has anything unread.
+procedure DrawTabs(Tabs, Counts: TJSArray; News, Admin: boolean);
+var
+  Bar: TEl;
+  Now: string;
+  Held: JSValue;
+  I: NativeInt;
+
+  procedure Add(const Key, Title: string; Waiting: double; Dot: boolean);
+  var
+    B, Badge: TEl;
+  begin
+    B := El('button');
+    TCtl(B).&type := 'button';
+    B.dataset['tab'] := Key;
+    B.setAttribute('role', 'tab');
+    B.setAttribute('aria-selected', String(JSValue(Key = Tab)));
+    B.appendChild(El('span', '', Title));
+    if Waiting > 0 then
+    begin
+      Badge := El('span', 'badge mention', String(JSValue(Waiting)));
+      if Waiting > 99 then Badge.textContent := '99+';
+      Badge.title := T('Mentions and private messages');
+      B.appendChild(Badge);
+    end
+    else if Dot and (Key <> Tab) then
+    begin
+      Badge := El('span', 'news');
+      Badge.title := T('Something new');
+      B.appendChild(Badge);
+    end;
+    B.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent) begin OpenTab(Key); end));
+    Bar.appendChild(B);
+  end;
+
+begin
+  Bar := TEl(document.getElementById('sidetabs'));
+  if (Tabs.length = 0) and not Admin then
+  begin
+    if Bar <> nil then Bar.remove;
+    TabsWere := '';
+    Exit;
+  end;
+  Now := TJSJSON.stringify(TJSArray._of(Tab, Counts, News, Admin));
+  if (Bar <> nil) and (Now = TabsWere) then Exit;
+  TabsWere := Now;
+  if Bar = nil then
+  begin
+    Bar := El('div');
+    Bar.id := 'sidetabs';
+    Bar.setAttribute('role', 'tablist');
+    Find('#jump').before(Bar);
+  end;
+  // drawn anew, the keyboard stays where it was
+  Held := nil;
+  if Bar.contains(document.activeElement) then Held := TEl(document.activeElement).dataset['tab'];
+  Bar.replaceChildren;
+  Add(CHAT_TAB, string(Site), NumberOf(Counts[0]), News);
+  for I := 0 to Tabs.length - 1 do Add(String(TGroup(Tabs[I]).key), TGroup(Tabs[I]).tab, NumberOf(Counts[I + 1]), False);
+  if Admin then Add(ADMIN_TAB, T('Admin'), 0, False);
+  if Truthy(Held) then
+    for I := 0 to Bar.children.length - 1 do
+      if Same(TEl(Bar.children[I]).dataset['tab'], Held) then TEl(Bar.children[I]).focus;
+end;
+
 procedure RenderSidebar;
 var
-  Nav: TEl;
+  Nav, Shown, Other: TEl;
+  Tabs, Ready, Counts: TJSArray;
+  Admin: boolean;
+  Key: string;
   Words: string;
   Unread: double;
   List: TJSArray;
@@ -384,17 +496,11 @@ var
     Nav.appendChild(A);
   end;
 
-begin
-  Nav := Find('#roomlist');
-  Words := TJSString(TJSString(TCtl(Find('#jump')).value).toLowerCase).trim;
-  Nav.replaceChildren;
-  Unread := 0;
-  List := TJSArray._of(Groups[0]).concat(Extras.groups, Groups.slice(1));
-  for I := 0 to List.length - 1 do
-    if Truthy(TGroup(List[I]).draw) then Unread := Unread + NumberOf(TGroup(List[I]).draw.call(TJSObject(List[I]), Nav, Words))
-    else AddGroup(TGroup(List[I]));
-  if S.dms.length <> 0 then
+  procedure AddPrivate;
+  var
+    I: NativeInt;
   begin
+    if S.dms.length = 0 then Exit;
     Folded := (Words = '') and GroupFolded('private');
     Waiting := 0;
     for I := 0 to S.dms.length - 1 do Waiting := Waiting + NumberOf(TDm(S.dms[I]).unread);
@@ -405,6 +511,19 @@ begin
       if not Folded or ((S.view = 'dm') and (S.dm = TDm(S.dms[I]).name)) then AddDm(TDm(S.dms[I]));
     Unread := Unread + Waiting;
   end;
+
+begin
+  Nav := TEl(TJSObject(document.createDocumentFragment));
+  Words := TJSString(TJSString(TCtl(Find('#jump')).value).toLowerCase).trim;
+  Unread := 0;
+  Tabs := Extras.groups.filter(function(G: JSValue; Index: NativeInt; All: TJSArray): boolean begin Result := Truthy(TGroup(G).tab); end);
+  List := Extras.groups.filter(function(G: JSValue; Index: NativeInt; All: TJSArray): boolean begin Result := not Truthy(TGroup(G).tab); end);
+  AddGroup(TGroup(Groups[0]));
+  AddPrivate;
+  List := List.concat(Groups.slice(1));
+  for I := 0 to List.length - 1 do
+    if Truthy(TGroup(List[I]).draw) then Unread := Unread + NumberOf(TGroup(List[I]).draw.call(TJSObject(List[I]), Nav, Words))
+    else AddGroup(TGroup(List[I]));
   // members found by name, after the channels and conversations: a new private chat
   if (Words <> '') and (PeopleFor = Words) and (People <> nil) then AddPeople;
   // what the site itself has to tell the member: a release that failed, a claim
@@ -417,6 +536,37 @@ begin
     if Notices.unseen > Notices.items.length then
       Nav.appendChild(El('div', 'hint', TN(Notices.unseen - Notices.items.length, '%d more notice', '%d more notices')));
     Unread := Unread + Notices.unseen;
+  end;
+  FollowPlace(Tabs);
+  Shown := Nav;
+  Ready := TJSArray.new;
+  Counts := TJSArray._of(Unread);
+  for I := 0 to Tabs.length - 1 do
+  begin
+    Other := TEl(TJSObject(document.createDocumentFragment));
+    Waiting := NumberOf(TGroup(Tabs[I]).draw.call(TJSObject(Tabs[I]), Other, Words));
+    // nothing to show in it, now or ever: no tab
+    if Waiting < 0 then Continue;
+    Ready.push(Tabs[I]);
+    Counts.push(Waiting);
+    Unread := Unread + Waiting;
+    // words typed look in every tab
+    if Words <> '' then Nav.append(Other)
+    else if Tab = String(TGroup(Tabs[I]).key) then Shown := Other;
+  end;
+  Admin := Truthy(C.mayAdmin) and Truthy(C.mayAdmin.call(C));
+  DrawTabs(Ready, Counts, Nav.querySelector('.room.unread') <> nil, Admin);
+  Toggle(document.body, 'side-chat', Tab <> ADMIN_TAB);
+  Toggle(document.body, 'side-other', (Tab <> CHAT_TAB) and (Words = ''));
+  Toggle(document.body, 'waiting', Unread > 0);
+  Nav := Find('#roomlist');
+  Key := Nav.dataset['tab'];
+  if Key <> Tab then Scrolls[Key] := Nav.scrollTop;
+  Nav.replaceChildren(Shown);
+  if Key <> Tab then
+  begin
+    Nav.dataset['tab'] := Tab;
+    Nav.scrollTop := Trunc(NumberOf(Scrolls[Tab]));
   end;
   if Truthy(Unread) then Count := '(' + String(JSValue(Unread)) + ') ' else Count := '';
   if S.title then Name := S.title else Name := Site;
@@ -433,8 +583,8 @@ begin
     R.notify := Mode;
     RenderSidebar;
     if Mode = 'none' then Toast(T('%s is silenced.', R.title))
-    else if Mode = 'mentions' then Toast(T('Only mentions in %s from now on.', R.title))
-    else Toast(T('%s notifies about everything again.', R.title));
+    else if Mode = 'mentions' then Toast(T('From now on, only mentions in %s will notify you.', R.title))
+    else Toast(T('You will get notifications about everything in %s again.', R.title));
   except
     Failed(JSExceptValue);
   end;
@@ -444,7 +594,7 @@ end;
 // since only an invite gets the member back in.
 procedure LeaveRoom(R: TRoom); async;
 begin
-  if R.&private and not window.confirm(T('Leave %s? Only an invite gets you back in.', R.title)) then Exit;
+  if R.&private and not window.confirm(T('Leave %s? You can only come back if someone invites you.', R.title)) then Exit;
   try
     await(JSValue, Post('/api/follow', new(['room', R.slug, 'on', '0'])));
     S.rooms := S.rooms.filter(function(X: JSValue; Index: NativeInt; All: TJSArray): boolean
@@ -463,7 +613,7 @@ procedure DeleteRoom(R: TRoom); async;
 var
   Said: JSValue;
 begin
-  if not window.confirm(T('Delete %s?'#10#10'Everything said in it and every file goes, for everyone in it. This cannot be undone.', R.title)) then Exit;
+  if not window.confirm(T('Delete %s?'#10#10'Everything said in it and every file is deleted, for everyone in it. This cannot be undone.', R.title)) then Exit;
   try
     Said := await(JSValue, Post('/api/room/delete', new(['slug', R.slug])));
     S.rooms := S.rooms.filter(function(X: JSValue; Index: NativeInt; All: TJSArray): boolean
@@ -479,7 +629,7 @@ end;
 // This member's copy only; the other keeps theirs (/api/dm/delete).
 procedure DeleteDm(const Name: string); async;
 begin
-  if not window.confirm(T('Delete your conversation with %s?'#10#10'Your copy is gone for good. %s keeps theirs. If they write again, a new conversation starts.', Name, Name)) then Exit;
+  if not window.confirm(T('Delete your conversation with %s?'#10#10'Your copy is deleted permanently. %s keeps their own copy. If they write again, a new conversation starts.', Name, Name)) then Exit;
   try
     await(JSValue, Post('/api/dm/delete', new(['with', Name])));
     S.dms := S.dms.filter(function(D: JSValue; Index: NativeInt; All: TJSArray): boolean
@@ -564,15 +714,16 @@ begin
       end));
   end;
 
+  Scrolls := TJSObject.new;
   Groups := TJSArray._of(
     new(['title', 'Channels', 'key', 'channels', 'sigil', '#', 'test',
       function(R: JSValue; Index: NativeInt; All: TJSArray): boolean begin Result := (TRoom(R).kind = 'channel') and not Truthy(TRoom(R).bridge); end]),
-    // channels of an IRC network, shown here to read
-    new(['title', 'IRC relay (read only)', 'key', 'relay', 'sigil', '#', 'test',
-      function(R: JSValue; Index: NativeInt; All: TJSArray): boolean begin Result := Same(TRoom(R).bridge, 'irc'); end]),
     // a bench is the channel of a page: listed apart, and only the ones followed
     new(['title', 'Benches', 'key', 'benches', 'closed', True, 'sigil', '', 'test',
       function(R: JSValue; Index: NativeInt; All: TJSArray): boolean begin Result := TRoom(R).kind = 'bench'; end]),
+    // channels of an IRC network, shown here to read
+    new(['title', 'IRC relay (read only)', 'key', 'relay', 'sigil', '#', 'test',
+      function(R: JSValue; Index: NativeInt; All: TJSArray): boolean begin Result := Same(TRoom(R).bridge, 'irc'); end]),
     new(['title', 'Shelves', 'key', 'shelves', 'sigil', '~', 'test',
       function(R: JSValue; Index: NativeInt; All: TJSArray): boolean begin Result := TRoom(R).kind = 'shelf'; end]));
 
@@ -586,7 +737,9 @@ begin
       First: TEl;
     begin
       if TJSKeyboardEvent(E).key <> 'Enter' then Exit;
-      First := Find('#roomlist a.room');
+      // what was found, before the network it is under
+      First := Find('#roomlist a.room:not(.ircnet)');
+      if First = nil then First := Find('#roomlist a.room');
       if First <> nil then
       begin
         Route(SiteBase.strip(First.getAttribute('href')), True);

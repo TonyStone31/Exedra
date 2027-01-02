@@ -981,7 +981,7 @@ begin
   if IntValue('SELECT COUNT(*) FROM messages WHERE user_id = :u AND created > ' + SqlAgo('10', suSecond), [Me.Id]) >= 10 then
   begin
     Status := 429;
-    Info := SiteWords.Say('Slow down a little.');
+    Info := SiteWords.Say('You are sending too fast. Slow down a little.');
     Exit;
   end;
   // A reply goes where its thread started, and anyone who may talk there
@@ -997,7 +997,7 @@ begin
     else if Room.Bridge <> '' then
       Why := CanStart(Me, Room)
     else if not RoomCan(Me, 'post', Room) then
-      Why := SiteWords.Say('Posting is not open to you here.')
+      Why := SiteWords.Say('You are not allowed to post here.')
     // a closed channel: replies are for who may start a message there
     else if Room.Policy = 'closed' then
       Why := CanStart(Me, Room);
@@ -1141,7 +1141,7 @@ begin
   // in a channel the member can read and moderates
   if not CanRead(Me, Room) or (not ((Author = Me.Id) and Can(Me, 'delete-own')) and not RoomCan(Me, 'delete-any', Room)) then
   begin
-    SendText(AResponse, 403, 'That is not yours to delete.');
+    SendText(AResponse, 403, 'You can only delete your own messages.');
     Exit;
   end;
   // nobody's to delete there, a moderator's neither: the channel's setting is turned off first
@@ -1179,7 +1179,7 @@ begin
   R := Trim(ARequest.ContentFields.Values['r']);
   Room := RoomOfMessage(Id);
   if not CanRead(Me, Room) or not RoomCan(Me, 'react', Room) then
-    SendText(AResponse, 403, 'Reactions are not open to you here.')
+    SendText(AResponse, 403, 'You are not allowed to react here.')
   else if ExecCount('DELETE FROM reactions WHERE message_id = :m AND user_id = :u AND reaction = :r', [Id, Me.Id, R]) > 0 then
   begin
     Touch(Id);
@@ -1223,7 +1223,7 @@ begin
   // in a channel the member can read, and only a message still there
   if not CanRead(Me, RoomOfMessage(Id)) or not RoomCan(Me, 'pin', RoomOfMessage(Id)) then
   begin
-    SendText(AResponse, 403, 'Only the channel''s owner or a moderator pins messages.');
+    SendText(AResponse, 403, 'Only the channel''s owner or a moderator can pin messages.');
     Exit;
   end;
   Exec('UPDATE messages SET pinned = 1 - pinned WHERE id = :m AND deleted = 0', [Id]);
@@ -1279,7 +1279,7 @@ end;
 function TopicCommand(const Me: TMember; const Room: TRoom; Parent: integer; const Args: string): TCommandResult;
 begin
   if not RoomCan(Me, 'set-topic', Room) or (Room.Bridge <> '') then
-    Exit(CommandResult('', SiteWords.Say('Only the channel''s owner or a moderator changes its topic.')));
+    Exit(CommandResult('', SiteWords.Say('Only the channel''s owner or a moderator can change its topic.')));
   Exec('UPDATE rooms SET topic = :t WHERE id = :r', [Copy(Args, 1, 500), Room.Id]);
   Result := CommandResult('changed the topic: ' + Args, '');
 end;

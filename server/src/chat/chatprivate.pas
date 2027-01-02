@@ -160,13 +160,13 @@ function DmRefused(const Me: TMember; Other: integer): string;
 begin
   Result := '';
   if not Can(Me, 'private-message') then
-    Result := 'Private messages are not open to you here.'
+    Result := 'You are not allowed to send private messages here.'
   else if MemberClosed(Other) then
     Result := 'That account is closed.'
   else if Ignores(Other, Me.Id) then
-    Result := 'They are not taking private messages from you.'
+    Result := 'This member does not accept private messages from you.'
   else if IntValue('SELECT COUNT(*) FROM dms WHERE from_id = :u AND created > ' + SqlAgo('10', suSecond), [Me.Id]) >= 10 then
-    Result := 'Slow down a little.';
+    Result := 'You are sending too fast. Slow down a little.';
 end;
 
 { A plain message as the page sends it: a JSON object with a known t. }
@@ -544,7 +544,7 @@ begin
   R := Trim(ARequest.ContentFields.Values['r']);
   if not Can(Me, 'react') or not Can(Me, 'private-message') or (IntValue('SELECT COUNT(*) FROM dms WHERE id = :i AND (from_id = :a OR to_id = :b)',
     [Id, Me.Id, Me.Id]) = 0) then
-    SendText(AResponse, 403, 'Reactions are not open to you here.')
+    SendText(AResponse, 403, 'You are not allowed to react here.')
   else if ExecCount('DELETE FROM dm_reactions WHERE dm_id = :m AND user_id = :u AND reaction = :r', [Id, Me.Id, R]) > 0 then
   begin
     DmChanged(Id);
@@ -885,7 +885,7 @@ begin
   Offer := ARequest.ContentFields.Values['offer'];
   if not Can(Me, 'beam') or Ignores(Other, Me.Id) then
   begin
-    SendText(AResponse, 403, 'Beams to them are not open to you.');
+    SendText(AResponse, 403, 'You are not allowed to beam files to this member.');
     Exit;
   end;
   if (Other = 0) or (Offer = '') or (Length(Offer) > 20000) then
@@ -910,7 +910,7 @@ begin
   Token := ARequest.QueryFields.Values['token'];
   if not BeamAllowed(Token, Me.Id) then
   begin
-    SendText(AResponse, 404, 'That beam is over.');
+    SendText(AResponse, 404, 'That beam has ended.');
     Exit;
   end;
   with Query('SELECT offer, answer FROM beams WHERE token = :t', [Token]) do
@@ -934,7 +934,7 @@ begin
   Answer := ARequest.ContentFields.Values['answer'];
   if (IntValue('SELECT COUNT(*) FROM beams WHERE token = :t AND to_id = :u', [Token, Me.Id]) = 0) or (Answer = '') or (Length(Answer) > 20000) then
   begin
-    SendText(AResponse, 404, 'That beam is over.');
+    SendText(AResponse, 404, 'That beam has ended.');
     Exit;
   end;
   Exec('UPDATE beams SET answer = :a WHERE token = :t', [Answer, Token]);

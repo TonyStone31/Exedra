@@ -1,7 +1,8 @@
 unit DeskFind;
 
-{ A list of messages from somewhere else: what a search found, or what is
-  pinned in a room.  A click on a room's name takes the reader there. }
+{ A list of messages from somewhere else, beside the channel: what a search
+  found, in a channel, a conversation or a window of My IRC, or what is
+  pinned.  A click on one takes the reader there. }
 
 {$mode objfpc}{$H+}
 
@@ -11,63 +12,69 @@ uses
   Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, fpjson, InkMemo, InkPage, DeskContent, DeskNet;
 
 type
-  TFindForm = class(TForm)
-    FindPanel: TPanel;
-    SearchRow: TPanel;
-    OnlyHere: TCheckBox;
-    FindEdit: TEdit;
-    FindButton: TButton;
+  TFindPick = procedure(const Room, Link: string) of object;
+
+  TFindFrame = class(TFrame)
+    HeadPanel: TPanel;
+    TitleLabel: TLabel;
+    CloseButton: TButton;
+    Everywhere: TCheckBox;
+    HeadRule: TShape;
     Results: TInkMemo;
-    procedure FindButtonClick(Sender: TObject);
-    procedure FindEditKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
+    procedure CloseButtonClick(Sender: TObject);
+    procedure EverywhereClick(Sender: TObject);
     procedure ResultsLinkClick(Sender: TObject; LineIndex: integer; const LinkName: string);
     procedure ResultsKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
+    procedure ResultsResource(Sender: TObject; const URL: string; Destination: TStream; var Handled: boolean);
   private
     Generation: integer;
-    procedure SearchDone(Job: TApiJob);
-    procedure PinsDone(Job: TApiJob);
-  private
+    Room, Words: string;  // what was asked
+    Irc: int64;           // the window of My IRC that is searched, 0 for the site
     Matches: TJSONArray;
     Previews: TPreviewState;
-    EmptyText: string;
-    Target: TApiTarget;
-    Picture: TInkPageResourceEvent;
-    procedure ResultsResource(Sender: TObject; const URL: string; Destination: TStream; var Handled: boolean);
+    HasOlder: boolean;
+    FOnPick: TFindPick;
+    FOnClose: TNotifyEvent;
+    FOnPicture: TInkPageResourceEvent;
+    procedure Ask(Before: int64);
+    procedure SearchDone(Job: TApiJob);
+    procedure PinsDone(Job: TApiJob);
+    procedure Say(const Note: string);
+    procedure Pick(const ARoom, Link: string);
     function EntryHtml(Msg: TJSONObject): string;
     procedure Render;
   public
-    Room: string;   // where to look; on return, the room the reader picked
-    Picked: boolean;
-    Link: string;   // a message (msg:room:id) or thread (thread:id) link picked instead
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
-    procedure ShowList(List: TJSONArray; const Empty: string);
+    { Looks for AWords in the channel or the conversation ('@name') ARoom. }
+    procedure Search(const ARoom, AWords: string);
+    { The same in a window of My IRC, called Title. }
+    procedure SearchIrc(Window: int64; const Title, AWords: string);
+    procedure ShowPins(const ARoom: string);
+    procedure Clear;
+    procedure Retheme;
+    procedure PictureArrived(const URL: string);
+    { Room is '' for a line of My IRC, whose Link is line:id. }
+    property OnPick: TFindPick read FOnPick write FOnPick;
+    property OnClose: TNotifyEvent read FOnClose write FOnClose;
+    property OnPicture: TInkPageResourceEvent read FOnPicture write FOnPicture;
   end;
-
-{ Searches Room, or every room (Ctrl+F); returns True when the reader picked
-  something to go to: Room is then the room, and Link the message or thread
-  within it when one was picked ('' for the room itself). }
-function FindInRoom(var Room: string; out Link: string; Picture: TInkPageResourceEvent = nil): boolean;
-{ What is pinned in Room. }
-function ShowPins(var Room: string; out Link: string; Picture: TInkPageResourceEvent = nil): boolean;
-procedure FindPictureArrived(const URL: string);
 
 implementation
 
 uses
-  LCLType, LCLIntf, InkMarkdown, DeskView;
+  LCLType, LCLIntf, Graphics, InkMarkdown, DeskView, DeskIrc;
 
   {$R *.lfm}
 
-constructor TFindForm.Create(AOwner: TComponent);
+constructor TFindFrame.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
-  Target := ApiTarget;
   Matches := TJSONArray.Create;
   Previews := TPreviewState.Create;
 end;
 
-destructor TFindForm.Destroy;
+destructor TFindFrame.Destroy;
 begin
   ApiForgetReceiver(Self);
   Previews.Free;
@@ -75,121 +82,217 @@ begin
   inherited Destroy;
 end;
 
-function TFindForm.EntryHtml(Msg: TJSONObject): string;
-var
-  GoTo_: string;
+procedure TFindFrame.Retheme;
 begin
-  if Msg.Get('dm', False) then
-    Exit('<p class="at"><a href="msg:' + Escape(Room) + ':' + IntToStr(Msg.Get('id', 0)) + '">go to the message</a></p>' +
-      MessageHtml(Msg, False, Previews.IsOpen(Msg), Previews.FocusId = Msg.Get('id', 0)));
-  if Msg.Get('parent', 0) > 0 then
-    GoTo_ := '<a href="thread:' + Escape(Msg.Get('room', '')) + ':' + IntToStr(Msg.Get('parent', 0)) + '">open the thread</a>'
-  else
-    GoTo_ := '<a href="msg:' + Escape(Msg.Get('room', '')) + ':' + IntToStr(Msg.Get('id', 0)) + '">go to the message</a>';
-  Result := '<p class="at"><a href="room:' + Escape(Msg.Get('room', '')) + '">#' + Escape(Msg.Get('room', '')) + '</a> &nbsp;&middot;&nbsp; ' +
-    GoTo_ + '</p>' + MessageHtml(Msg, False, Previews.IsOpen(Msg), Previews.FocusId = Msg.Get('id', 0));
-end;
-
-procedure TFindForm.ShowList(List: TJSONArray; const Empty: string);
-begin
-  Matches.Free;
-  Matches := List.Clone as TJSONArray;
-  EmptyText := Empty;
-  Previews.Clear;
+  StripeMemo(Results);
+  HeadRule.Pen.Color := Mix(Color, InkOf(TitleLabel.Font.Color), 0.2);
+  HeadRule.Brush.Color := HeadRule.Pen.Color;
   Render;
-  Results.ScrollTo(0);
 end;
 
-procedure TFindForm.Render;
+procedure TFindFrame.PictureArrived(const URL: string);
+begin
+  Results.ResourceChanged(URL);
+end;
+
+procedure TFindFrame.Clear;
+begin
+  Inc(Generation);
+  Matches.Clear;
+  Previews.Clear;
+  Words := '';
+  HasOlder := False;
+  Results.Clear;
+end;
+
+procedure TFindFrame.CloseButtonClick(Sender: TObject);
+begin
+  Clear;
+  if Assigned(FOnClose) then
+    FOnClose(Self);
+end;
+
+procedure TFindFrame.Search(const ARoom, AWords: string);
+begin
+  Clear;
+  Room := ARoom;
+  Words := AWords;
+  Irc := 0;
+  Everywhere.Visible := not Room.StartsWith('@');
+  if Everywhere.Checked and Everywhere.Visible then
+    TitleLabel.Caption := 'Found everywhere'
+  else if Room.StartsWith('@') then
+    TitleLabel.Caption := 'Found with ' + Copy(Room, 2, MaxInt)
+  else
+    TitleLabel.Caption := 'Found in #' + Room;
+  Ask(0);
+end;
+
+procedure TFindFrame.SearchIrc(Window: int64; const Title, AWords: string);
+begin
+  Clear;
+  Room := '';
+  Words := AWords;
+  Irc := Window;
+  Everywhere.Visible := False;
+  TitleLabel.Caption := 'Found in ' + Title;
+  Ask(0);
+end;
+
+procedure TFindFrame.ShowPins(const ARoom: string);
+begin
+  Clear;
+  Room := ARoom;
+  Irc := 0;
+  Everywhere.Visible := False;
+  TitleLabel.Caption := 'Pinned in #' + Room;
+  ApiGetAsync('/api/pins?' + Query(['room', Room]), @PinsDone, Generation);
+end;
+
+procedure TFindFrame.EverywhereClick(Sender: TObject);
+begin
+  if Words <> '' then
+    Search(Room, Words);
+end;
+
+procedure TFindFrame.Ask(Before: int64);
+var
+  Path: string;
+begin
+  if Irc <> 0 then
+    Path := '/api/myirc/search?' + Query(['buffer', IntToStr(Irc), 'q', Words])
+  else if Room.StartsWith('@') then
+    Path := '/api/dm/search?' + Query(['with', Copy(Room, 2, MaxInt), 'q', Words])
+  else if Everywhere.Checked then
+    Path := '/api/search?' + Query(['q', Words])
+  else
+    Path := '/api/search?' + Query(['q', Words, 'room', Room]);
+  if Before > 0 then
+    Path := Path + '&' + Query(['before', IntToStr(Before)]);
+  ApiGetAsync(Path, @SearchDone, Generation);
+end;
+
+procedure TFindFrame.Say(const Note: string);
+begin
+  Results.Clear;
+  Results.AppendBlock(EmptyHtml(Escape(Note)), itfHTML);
+end;
+
+procedure TFindFrame.SearchDone(Job: TApiJob);
+var
+  Answer: TJSONData;
+  List: TJSONArray;
+  I, At: integer;
+begin
+  if (Job.Tag <> Generation) or Job.ErrorHandled then
+    Exit;
+  if Job.Error <> '' then
+  begin
+    Say(Job.Error);
+    Exit;
+  end;
+  Answer := Job.JSON;
+  try
+    List := nil;
+    if Answer is TJSONArray then
+      List := TJSONArray(Answer)
+    else if Answer is TJSONObject then
+      List := ArrayOf(TJSONObject(Answer), 'lines');
+    if List = nil then
+      Exit;
+    HasOlder := List.Count >= 50;
+    if Irc <> 0 then
+      HasOlder := (Answer is TJSONObject) and TJSONObject(Answer).Get('more', False)
+    else if Room.StartsWith('@') then
+      HasOlder := List.Count >= 100;
+    At := Matches.Count;
+    for I := 0 to List.Count - 1 do
+      if List[I] is TJSONObject then
+        // a conversation comes oldest first: turned round, like the rest
+        if (Irc = 0) and Room.StartsWith('@') then
+          Matches.Insert(At, DmAsMessage(List.Objects[I]))
+        else
+          Matches.Add(List.Objects[I].Clone);
+    if Matches.Count = 0 then
+      Say('Nothing found.')
+    else
+      Render;
+    if At = 0 then
+      Results.ScrollTo(0);
+  finally
+    Answer.Free;
+  end;
+end;
+
+procedure TFindFrame.PinsDone(Job: TApiJob);
+var
+  List: TJSONArray;
+begin
+  if (Job.Tag <> Generation) or Job.ErrorHandled then
+    Exit;
+  if Job.Error <> '' then
+  begin
+    Say(Job.Error);
+    Exit;
+  end;
+  List := Job.ArrayJSON;
+  Matches.Free;
+  Matches := List;
+  if Matches.Count = 0 then
+    Say('Nothing is pinned here.')
+  else
+    Render;
+end;
+
+function TFindFrame.EntryHtml(Msg: TJSONObject): string;
+var
+  Id, Where, GoTo_: string;
+begin
+  Id := IntToStr(Msg.Get('id', int64(0)));
+  if Irc <> 0 then
+    Exit('<p class="who"><b>' + Escape(IrcPlain(Msg.Get('nick', ''))) + '</b> &nbsp;<a class="at" href="line:' + Id + '">' + Escape(WhenText(Msg)) +
+      '</a></p><p>' + IrcHtml(Msg.Get('text', '')) + '</p>');
+  Where := Msg.Get('room', Room);
+  GoTo_ := '<a href="msg:' + Escape(Where) + ':' + Id + '">go to the message</a>';
+  if Msg.Get('parent', 0) > 0 then
+    GoTo_ := '<a href="thread:' + Escape(Where) + ':' + IntToStr(Msg.Get('parent', 0)) + '">open the thread</a>';
+  Result := MessageHtml(Msg, False, Previews.IsOpen(Msg), Previews.FocusId = Msg.Get('id', 0)) + '<p class="at">';
+  // named only where it is not the channel beside this list
+  if Where <> Room then
+    Result := Result + '<a href="room:' + Escape(Where) + '">#' + Escape(Where) + '</a> &middot; ';
+  Result := Result + GoTo_ + '</p>';
+end;
+
+procedure TFindFrame.Render;
 var
   Item: TJSONEnum;
 begin
-  Results.Clear;
-  if Matches.Count = 0 then
-    Results.AppendBlock('<p><i>' + Escape(EmptyText) + '</i></p>', itfHTML);
   Results.BeginUpdate;
   try
+    Results.Clear;
     for Item in Matches do
       Results.AppendBlock(EntryHtml(TJSONObject(Item.Value)), itfHTML);
+    if HasOlder then
+      Results.AppendBlock('<p class="empty"><a href="older:">Show older ones</a></p>', itfHTML);
   finally
     Results.EndUpdate;
   end;
 end;
 
-procedure TFindForm.ResultsResource(Sender: TObject; const URL: string; Destination: TStream; var Handled: boolean);
+procedure TFindFrame.ResultsResource(Sender: TObject; const URL: string; Destination: TStream; var Handled: boolean);
 begin
   Handled := True;
-  if ApiTargetCurrent(Target) and Assigned(Picture) then Picture(Sender, URL, Destination, Handled);
+  if Assigned(FOnPicture) then
+    FOnPicture(Sender, URL, Destination, Handled);
 end;
 
-procedure TFindForm.FindButtonClick(Sender: TObject);
-var
-  Path: string;
+procedure TFindFrame.Pick(const ARoom, Link: string);
 begin
-  if not ApiTargetCurrent(Target) then Exit;
-  Inc(Generation);
-  if Room.StartsWith('@') and OnlyHere.Checked then
-    Path := '/api/dm/search?' + Query(['with', Copy(Room, 2, MaxInt), 'q', Trim(FindEdit.Text)])
-  else if OnlyHere.Checked then
-    Path := '/api/search?' + Query(['q', Trim(FindEdit.Text), 'room', Room])
-  else
-    Path := '/api/search?' + Query(['q', Trim(FindEdit.Text)]);
-  ApiGetAsync(Path, @SearchDone, Generation, 'find');
+  if Assigned(FOnPick) then
+    FOnPick(ARoom, Link);
 end;
 
-procedure TFindForm.SearchDone(Job: TApiJob);
-var
-  List: TJSONArray;
-  I: integer;
-  Msg: TJSONObject;
-begin
-  if (Job.Tag <> Generation) or not ApiTargetCurrent(Target) then Exit;
-  try
-    List := Job.ArrayJSON;
-    try
-      if Pos('/api/dm/search?', Job.Path) > 0 then
-        for I := 0 to List.Count - 1 do
-        begin
-          if not (List[I] is TJSONObject) then raise Exception.Create('The server returned an invalid message.');
-          Msg := DmAsMessage(TJSONObject(List[I]));
-          Msg.Add('dm', True);
-          List[I] := Msg;
-        end;
-      ShowList(List, 'Nothing found. Words of three letters or more find more.');
-    finally
-      List.Free;
-    end;
-  except
-    on E: Exception do
-      if not ApiErrorHandled(E) then Results.AppendBlock('<p><i>' + Escape(E.Message) + '</i></p>', itfHTML);
-  end;
-end;
-
-procedure TFindForm.PinsDone(Job: TApiJob);
-var
-  List: TJSONArray;
-begin
-  if not ApiTargetCurrent(Target) then Exit;
-  try
-    List := Job.ArrayJSON;
-    try
-      ShowList(List, 'Nothing is pinned here.');
-    finally
-      List.Free;
-    end;
-  except
-    on E: Exception do
-      if not ApiErrorHandled(E) then Results.AppendBlock('<p><i>' + Escape(E.Message) + '</i></p>', itfHTML);
-  end;
-end;
-
-procedure TFindForm.FindEditKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
-begin
-  if Key = VK_ESCAPE then
-    Close;
-end;
-
-procedure TFindForm.ResultsLinkClick(Sender: TObject; LineIndex: integer; const LinkName: string);
+procedure TFindFrame.ResultsLinkClick(Sender: TObject; LineIndex: integer; const LinkName: string);
 var
   Parts: TStringArray;
   I, Id: integer;
@@ -200,55 +303,39 @@ begin
     ResultsLinkClick(Sender, LineIndex, SiteLocal(LinkName));
     Exit;
   end;
-  if not ApiTargetCurrent(Target) then Exit;
+  Parts := LinkName.Split([':']);
   if LinkName.StartsWith('preview:') then
   begin
-    Id := StrToIntDef(Copy(LinkName, 9, MaxInt), 0);
+    Id := StrToIntDef(Parts[1], 0);
     for I := 0 to Matches.Count - 1 do
-      if TJSONObject(Matches[I]).Get('id', 0) = Id then
+      if Matches.Objects[I].Get('id', 0) = Id then
       begin
-        Previews.Toggle(TJSONObject(Matches[I]));
-        Results.ReplaceBlock(I, EntryHtml(TJSONObject(Matches[I])), itfHTML);
+        Previews.Toggle(Matches.Objects[I]);
+        Results.ReplaceBlock(I, EntryHtml(Matches.Objects[I]), itfHTML);
         Break;
       end;
+  end
+  else if LinkName = 'older:' then
+  begin
+    HasOlder := False;
+    if Matches.Count > 0 then
+      Ask(Matches.Objects[Matches.Count - 1].Get('id', int64(0)));
   end
   else if WebAddress(LinkName) then
     OpenURL(LinkName)
   else if LinkName.StartsWith('/') then
     OpenURL(Server + LinkName)
+  else if LinkName.StartsWith('line:') then
+    Pick('', LinkName)
   else if LinkName.StartsWith('dmquote:') and Room.StartsWith('@') then
-  begin
-    Link := 'msg:' + Room + ':' + Copy(LinkName, 9, MaxInt);
-    Picked := True;
-    Close;
-  end
+    Pick(Room, 'msg:' + Room + ':' + Parts[1])
   else if LinkName.StartsWith('room:') then
-  begin
-    Room := Copy(LinkName, 6, MaxInt);
-    Picked := True;
-    Close;
-  end
-  else if LinkName.StartsWith('msg:') then
-  begin
-    Parts := LinkName.Split([':']);
-    if Length(Parts) = 3 then
-      Room := Parts[1];
-    Link := LinkName;
-    Picked := True;
-    Close;
-  end
-  else if LinkName.StartsWith('thread:') then
-  begin
-    Parts := LinkName.Split([':']);
-    if Length(Parts) = 3 then
-      Room := Parts[1];
-    Link := LinkName;
-    Picked := True;
-    Close;
-  end;
+    Pick(Parts[1], '')
+  else if (LinkName.StartsWith('msg:') or LinkName.StartsWith('thread:')) and (Length(Parts) = 3) then
+    Pick(Parts[1], LinkName);
 end;
 
-procedure TFindForm.ResultsKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
+procedure TFindFrame.ResultsKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
 var
   I, B: integer;
   Preview: TJSONObject;
@@ -284,70 +371,6 @@ begin
         Break;
       end;
     Key := 0;
-  end;
-end;
-
-procedure FindPictureArrived(const URL: string);
-var
-  I: integer;
-begin
-  for I := 0 to Screen.FormCount - 1 do
-    if Screen.Forms[I] is TFindForm then
-      TFindForm(Screen.Forms[I]).Results.ResourceChanged(URL);
-end;
-
-function FindInRoom(var Room: string; out Link: string; Picture: TInkPageResourceEvent): boolean;
-var
-  F: TFindForm;
-begin
-  F := TFindForm.Create(Application);
-  try
-    F.Room := Room;
-    F.Picture := Picture;
-    F.Results.OnResource := @F.ResultsResource;
-    F.Caption := 'Find';
-    StripeMemo(F.Results);
-    // this room only, or everywhere one may read
-    if Room.StartsWith('@') then
-    begin
-      F.Caption := 'Find in conversation with ' + Copy(Room, 2, MaxInt);
-      F.OnlyHere.Caption := 'Only in this conversation';
-      F.FindEdit.TextHint := 'Words to find';
-    end
-    else
-      F.OnlyHere.Caption := 'Only in #' + Room;
-    F.OnlyHere.Hint := F.OnlyHere.Caption;
-    F.OnlyHere.ShowHint := True;
-    F.OnlyHere.Checked := True;
-    F.ShowModal;
-    Result := F.Picked and ApiTargetCurrent(F.Target);
-    Room := F.Room;
-    Link := F.Link;
-  finally
-    F.Free;
-  end;
-end;
-
-function ShowPins(var Room: string; out Link: string; Picture: TInkPageResourceEvent): boolean;
-var
-  F: TFindForm;
-begin
-  Link := '';
-  F := TFindForm.Create(Application);
-  try
-    F.Room := Room;
-    F.Picture := Picture;
-    F.Results.OnResource := @F.ResultsResource;
-    F.Caption := 'Pinned in #' + Room;
-    StripeMemo(F.Results);
-    F.FindPanel.Visible := False;
-    ApiGetAsync('/api/pins?' + Query(['room', Room]), @F.PinsDone);
-    F.ShowModal;
-    Result := F.Picked and ApiTargetCurrent(F.Target);
-    Room := F.Room;
-    Link := F.Link;
-  finally
-    F.Free;
   end;
 end;
 

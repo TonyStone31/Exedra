@@ -2218,14 +2218,14 @@ begin
   end;
   if FromAnotherSite(ARequest) then
   begin
-    SendText(AResponse, 403, Say('Press it on this site.'));
+    SendText(AResponse, 403, Say('Press the button on a page of this site.'));
     Exit;
   end;
   Who := InterestWho(ARequest, Me);
   if not AllowAttempt(Who, 'catintr', SettingInt('catintr_hour', 120), 60) then
   begin
     AResponse.SetCustomHeader('Retry-After', '3600');
-    SendText(AResponse, 429, Say('That is a lot of presses in one hour. Try again later.'));
+    SendText(AResponse, 429, Say('You have pressed Interesting too many times in one hour. Try again later.'));
     Exit;
   end;
   Id := StrToIntDef(ARequest.RouteParams['id'], 0);
@@ -2286,7 +2286,7 @@ begin
   CheckConnection;
   if FromAnotherSite(ARequest) then
   begin
-    SendText(AResponse, 403, Say('Press it on this site.'));
+    SendText(AResponse, 403, Say('Press the button on a page of this site.'));
     Exit;
   end;
   if not NeedMember(ARequest, AResponse, Me) then
@@ -2376,20 +2376,20 @@ begin
     E(Say('Catalog')) + '</a> · <a href="/catalog-random">' + E(Say('Random entry')) + '</a></p><h1>' + E(Say('How the catalog works')) +
     '</h1>' + Part('sources', Say('Where the entries come from'),
     [Words('how-sources', Say('The people who look after this site add the entries, one at a time or many at once.')),
-    Say('Some may be in the wrong place, and some may not belong at all. People here put that right.')]) + Part('ratings', Say('Member ratings'),
+    Say('Some may be in the wrong place, and some may not belong at all. People here correct that.')]) + Part('ratings', Say('Member ratings'),
     [Say('Signed-in members rate entries from one to five stars. Ratings count most: an entry members rate well comes before any number of stars on a code host.')]) +
     Part('interesting', Say('Interesting'), [Say(
     'Anyone may press Interesting on an entry, signed in or not, once per entry. It says "worth a look" and moves the entry up for everyone.'),
     Say('Interesting counts more than stars on a code host, and less than member ratings. Press it again to take it back.')]) +
     Part('discover', Say('Discovering entries'), [Say(
     'Random entry shows one entry at a time. Interesting, show me another counts your Interesting and moves on. Not for me, show me another just moves on.'),
-    Say('Not for me counts against nothing: an entry nobody has found yet is not pushed down for it. On a keyboard the left and right arrows do the same.')]) +
+    Say('Not for me does not count against an entry: one that nobody has found yet does not move down because of it. On a keyboard, the left and right arrow keys do the same.')]) +
     Part('order', Say('The order of the list'), [Say(
     'First the entries members rated, best first; then the rest by what visitors found interesting and, for code, their stars on the code host. A search puts the best match first.')]) + Part('reports', Say('Something that does not belong'),
     [Words('how-reports', Say('A signed-in member can report an entry that does not belong, on the entry''s page. When several members report one, it is hidden until an admin looks.'))]) +
     Part('yours', Say('Is it yours?'), [Say('If an entry is yours and something about it is wrong, or you want it taken out, tell the people who run this site.')]) +
     Part('privacy', Say('What is kept'), [Say(
-    'A rating or report is kept with your account. For Interesting from someone not signed in only a scrambled form of their address is kept, never the address itself.')]) +
+    'A rating or report is kept with your account. When someone who is not signed in presses Interesting, only a scrambled form of their address is kept, never the address itself.')]) +
     CatalogTexts('how-more', Who) + '</section>');
 end;
 

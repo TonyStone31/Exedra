@@ -156,6 +156,7 @@ type
   TChatShell = class external name 'Object'(TJSObject)
     parts: TJSArray;
     pinWatch: TPinWatch;
+    mayAdmin: TJSFunction;   // whether the admin page has anything for this member
     procedure subscribePush;
     procedure offerNotifications;
   end;
@@ -165,6 +166,7 @@ type
     id: string;
     wait: double;
     failures: double;
+    worked: boolean;     // it has been connected: this site has live connections
   end;
   TNotices = class external name 'Object'(TJSObject)
     unseen: double;
@@ -366,7 +368,7 @@ begin
   ConfirmBoxFn := TFn0(Shell['confirmBox']);
   Notices := TNotices(new(['unseen', 0, 'items', TJSArray.new]));
   Menu := nil;
-  Live := TLive(new(['ws', nil, 'id', '', 'wait', 1000, 'failures', 0]));
+  Live := TLive(new(['ws', nil, 'id', '', 'wait', 1000, 'failures', 0, 'worked', False]));
   RoomsWanted := False;
   FromRing := False;
 end;

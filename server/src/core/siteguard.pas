@@ -1004,10 +1004,10 @@ initialization
   RegisterStartup(@NormalizeBlocks);
   RegisterStartup(@LoadBlocks);
   RegisterChore(@ForgetOldBlocks, 60);
-  RegisterSetting('allowed_ips', 'Addresses never blocked or limited per address (comma separated; this machine always is)', '', 'longtext',
+  RegisterSetting('allowed_ips', 'Addresses that are never blocked or limited (comma separated; this machine is always one of them)', '', 'longtext',
     'Safety');
   RegisterSetting('block_strikes', 'Automatic blocks before an address is blocked for block_days', '3', 'number', 'Safety');
-  RegisterSetting('block_days', 'Days an address stays blocked after that many; only an admin blocks for good', '30', 'number', 'Safety');
+  RegisterSetting('block_days', 'Days an address stays blocked after that many; only an admin can block permanently', '30', 'number', 'Safety');
   RegisterSetting('block_cache_max', 'Maximum cached blocked addresses (oldest dropped; restart to apply)', '10000', 'number', 'Safety');
   RegisterSetting('admin_probe_tries', 'Refused admin requests per minute before blocking', '3', 'number', 'Safety');
   RegisterSetting('missing_tries', 'Missing-page strikes per minute before blocking (probe paths count three)', '6', 'number', 'Safety');

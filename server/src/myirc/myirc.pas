@@ -12,7 +12,7 @@ interface
 implementation
 
 uses
-  Classes, SysUtils, Math, fpjson, httpdefs, httproute,
+  Classes, SysUtils, Variants, Math, fpjson, httpdefs, httproute,
   SiteDb, SiteSql, SiteUsers, SiteRoles, SiteAdmin, SiteParts, SiteBackup, SiteGuard, SiteFetch, SiteNotices, SiteWords, WebPages, MyIrcWords, MyIrcLinks, MyIrcCerts;
 
 type
@@ -224,7 +224,7 @@ begin
   if not ValidNick(Nick) then
     Refuse(400, 'A nick is up to 30 letters, digits and _-[]{}|^, and does not start with a digit.');
   if (Alt <> '') and not ValidNick(Alt) then
-    Refuse(400, 'The fallback nick is not one an IRC network takes.');
+    Refuse(400, 'An IRC network would not accept that fallback nick.');
   if (Name <> OneLine(Name)) or (Length(Name) > 40) then
     Refuse(400, 'A name for the network is 40 characters at most.');
   if Name = '' then
@@ -245,14 +245,14 @@ begin
   if not Known and not Same then
   begin
     if Setting('irc_any_server', '0') <> '1' then
-      Refuse(400, 'This site connects to the servers on its list only.');
+      Refuse(400, 'This site only connects to the servers on its list.');
     if not Config.ReadBool('myirc', 'allow_local', False) and not ResolvesPublic('https://' + Host + '/') then
       Refuse(400, 'That server was not found on the internet.');
   end;
   if Id = 0 then
   begin
     if IntValue('SELECT COUNT(*) FROM irc_networks WHERE user_id = :u', [Me.Id]) >= SettingInt('irc_networks_each', 3) then
-      Refuse(400, 'You have as many networks as a member can have here.');
+      Refuse(400, 'You have reached the limit of networks for one member.');
     Exec('INSERT INTO irc_networks (user_id, name, host, port, nick, alt, realname, active, seen) VALUES (:u, :n, :h, :p, :k, :a, :r, 1, :s)',
       [Me.Id, Name, Host, Port, Nick, Alt, RealName, UnixNow]);
     Id := LastId;
@@ -359,6 +359,49 @@ begin
   SendJSON(AResponse, TJSONObject.Create(['lines', Rows, 'more', More]));
 end;
 
+{ GET search?buffer=&q=&before=  what was said in one window with the words
+  in it, or by a nick with them: the newest first, fifty at a time }
+procedure Search(const Me: TMember; ARequest: TRequest; AResponse: TResponse);
+const
+  AtOnce = 50;
+var
+  B: TBuffer;
+  Before, I: integer;
+  Words: string;
+  Rows: TJSONArray;
+  More: boolean;
+begin
+  B := NeedBuffer(Me, StrToIntDef(ARequest.QueryFields.Values['buffer'], 0));
+  Words := CutText(Trim(ARequest.QueryFields.Values['q']), 200);
+  if Length(Words) < 2 then
+    Refuse(400, 'Type two letters or more.');
+  Before := StrToIntDef(ARequest.QueryFields.Values['before'], 0);
+  if Before < 1 then
+    Before := MaxInt;
+  // % and _ are looked for as they are
+  for I := 1 to 3 do
+    Words := StringReplace(Words, '!%_'[I], '!' + '!%_'[I], [rfReplaceAll]);
+  Words := '%' + Words + '%';
+  Rows := TJSONArray.Create;
+  with Query('SELECT id, at_unix, kind, nick, body, self, mention FROM irc_lines WHERE buffer_id = :b AND id < :x' +
+    ' AND kind IN (''msg'', ''action'', ''notice'') AND (body LIKE :w ESCAPE ''!'' OR nick LIKE :v ESCAPE ''!'') ORDER BY id DESC LIMIT :n',
+    [B.Id, Before, Words, Words, AtOnce + 1]) do
+  try
+    while not EOF do
+    begin
+      Rows.Add(LineJson(Fields[0].AsInteger, Fields[1].AsLargeInt, Fields[2].AsString, Fields[3].AsString, Fields[4].AsString, Fields[5].AsInteger = 1,
+        Fields[6].AsInteger = 1));
+      Next;
+    end;
+  finally
+    Free;
+  end;
+  More := Rows.Count > AtOnce;
+  if More then
+    Rows.Delete(AtOnce);
+  SendJSON(AResponse, TJSONObject.Create(['lines', Rows, 'more', More]));
+end;
+
 procedure People(const Me: TMember; ARequest: TRequest; AResponse: TResponse);
 var
   B: TBuffer;
@@ -433,6 +476,9 @@ begin
       Said := #1'ACTION ' + Piece + #1;
     if not SendLines(NetworkId, [Verb + ' ' + Target + ' :' + Said]) then
       Refuse(409, 'This network is not connected.');
+    // that they are away or take no messages is said where it was written
+    if (BufferId > 0) and not IsChannelName(Target) then
+      AnswerIn(NetworkId, BufferId);
     if BufferId > 0 then
       KeepLine(Me.Id, BufferId, UnixNow, Kind, Nick, WithoutPassword(Target, Piece), True, False);
   end;
@@ -442,7 +488,7 @@ end;
 function QueryWith(const Me: TMember; NetworkId: integer; const Nick: string): integer;
 begin
   if not ValidNick(Nick) then
-    Refuse(400, 'That is not a nick.');
+    Refuse(400, 'That is not a valid nick.');
   if IntValue('SELECT COUNT(*) FROM irc_buffers WHERE network_id = :n AND kind = ''query'' AND fold <> :f', [NetworkId, FoldName(Nick)]) >= MostTalks then
     Refuse(400, 'You have too many conversations open there. Close some first.');
   Result := BufferFor(NetworkId, 'query', Nick);
@@ -458,7 +504,7 @@ end;
 { One command; gives the window to show next, or 0 }
 function Command(const Me: TMember; const B: TBuffer; const Typed: string): integer;
 var
-  Name, Rest, First, After, Chan: string;
+  Name, Rest, First, After, Chan, State, Words, Nick, Account: string;
   W: TStringArray;
   N: integer;
 
@@ -472,6 +518,22 @@ var
   begin
     AnswerIn(B.NetworkId, B.Id);
     if not SendLines(B.NetworkId, [Line]) then
+      Refuse(409, 'This network is not connected.');
+  end;
+
+  { Against somebody in the channel: by the address they come from, as
+    another nick is taken in a moment; a mask is used as it is typed. }
+  procedure Against(const Mode: string; Kick: boolean);
+  begin
+    Need(ValidChannel(Chan) and (First <> ''), '/' + Name + ' nick');
+    if not ValidNick(First) then
+    begin
+      Need(not Kick and (Pos(' ', Rest) = 0), '/' + Name + ' nick');
+      Send('MODE ' + Chan + ' ' + Mode + ' ' + First);
+      Exit;
+    end;
+    AnswerIn(B.NetworkId, B.Id);
+    if not SetByHost(B.NetworkId, Chan, First, Mode, After, Kick) then
       Refuse(409, 'This network is not connected.');
   end;
 
@@ -500,7 +562,7 @@ begin
   if ValidChannel(First) and (Name <> 'list') then
   begin
     Chan := First;
-    if Name <> 'join' then
+    if (Name <> 'join') and (Name <> 'j') then
     begin
       Rest := After;
       First := '';
@@ -535,7 +597,7 @@ begin
         KeepLine(Me.Id, B.Id, UnixNow, 'info', '', Say('You ignore:') + After, False, False);
         Exit;
       end;
-      Need(ValidNick(First), 'That is not a nick.');
+      Need(ValidNick(First), 'That is not a valid nick.');
       Exec('DELETE FROM irc_ignores WHERE network_id = :n AND fold = :f', [B.NetworkId, FoldName(First)]);
       if Name = 'ignore' then
       begin
@@ -557,8 +619,11 @@ begin
         First := '#' + First;
       Need(ValidChannel(First) and (Pos(' ', After) = 0) and (Length(After) <= 50), '/join #channel [key]');
       Need(IntValue('SELECT COUNT(*) FROM irc_buffers WHERE network_id = :n AND kind = ''channel'' AND fold <> :f', [B.NetworkId, FoldName(First)]) <
-        SettingInt('irc_channels_each', 50), 'You are in as many channels as a member can have here.');
+        SettingInt('irc_channels_each', 50), 'You have reached the limit of channels for one member.');
       Result := BufferFor(B.NetworkId, 'channel', First);
+      // the key it was joined with before, unless there is a new one
+      if After = '' then
+        After := VarToStr(Value('SELECT chan_key FROM irc_buffers WHERE id = :b', [Result]));
       Exec('UPDATE irc_buffers SET wanted = 1, chan_key = :k WHERE id = :b', [After, Result]);
       RingList(Me.Id);
       Send(Trim('JOIN ' + First + ' ' + After));
@@ -632,8 +697,13 @@ begin
       Need(ValidNick(First), '/whois nick');
       Send('WHOIS ' + First);
     end;
-    'away': SetAway(B.NetworkId, Copy(Rest, 1, 200));
-    'back': SetAway(B.NetworkId, '');
+    'away', 'back':
+    begin
+      AnswerIn(B.NetworkId, B.Id);
+      if Name = 'back' then
+        Rest := '';
+      SetAway(B.NetworkId, Copy(Rest, 1, 200));
+    end;
     'names':
     begin
       Need(ValidChannel(Chan), '/names [#channel]');
@@ -645,15 +715,24 @@ begin
       Need(ValidChannel(Chan) and ValidNick(First), '/kick nick [reason]');
       Send('KICK ' + Chan + ' ' + First + ' :' + After);
     end;
-    'ban', 'unban':
+    'ban': Against('+b', False);
+    'unban': Against('-b', False);
+    'kickban', 'kb': Against('+b', True);
+    'quiet', 'unquiet', 'quiets':
     begin
-      Need(ValidChannel(Chan) and (First <> ''), '/ban mask');
-      if ValidNick(First) then
-        First := First + '!*@*';
-      if Name = 'ban' then
-        Send('MODE ' + Chan + ' +b ' + First)
-      else
-        Send('MODE ' + Chan + ' -b ' + First);
+      Need(KnowsQuiet(B.NetworkId), 'This network has no way to quiet one person. /ban keeps them out, and /mode +m lets only those with a voice talk.');
+      case Name of
+        'quiet': Against('+q', False);
+        'unquiet': Against('-q', False);
+        else
+          Need(ValidChannel(Chan), '/quiets [#channel]');
+          Send('MODE ' + Chan + ' +q');
+      end;
+    end;
+    'bans':
+    begin
+      Need(ValidChannel(Chan), '/bans [#channel]');
+      Send('MODE ' + Chan + ' +b');
     end;
     'op', 'deop', 'voice', 'devoice':
     begin
@@ -666,12 +745,21 @@ begin
       end;
     end;
     'mode':
+    begin
+      LinkState(B.NetworkId, State, Words, Nick, Account);
+      // the member's own modes: /mode mynick +i
+      if (First <> '') and (FoldName(First) = FoldName(Nick)) then
+        Chan := '';
       if ValidChannel(Chan) then
         Send(Trim('MODE ' + Chan + ' ' + Rest))
       else
         Send(Trim('MODE ' + Rest));
+    end;
     'invite':
     begin
+      // the channel may come second, as on other programs
+      if ValidNick(First) and ValidChannel(After) then
+        Chan := After;
       Need(ValidChannel(Chan) and ValidNick(First), '/invite nick');
       Send('INVITE ' + First + ' ' + Chan);
     end;
@@ -687,7 +775,7 @@ begin
       case UpperCase(Copy(Rest, 1, Pos(' ', Rest + ' ') - 1)) of
         'QUIT': Refuse(400, 'Use Disconnect in the network''s menu.');
         'NICK': Refuse(400, 'Use /nick.');
-        'CAP', 'USER': Refuse(400, 'That line is sent by the site itself.');
+        'CAP', 'USER': Refuse(400, 'The site sends that command itself, so you cannot send it.');
       end;
       KeepLine(Me.Id, B.Id, UnixNow, 'info', '', '> ' + RawWithoutPassword(Rest), True, False);
       Send(Rest);
@@ -727,9 +815,9 @@ begin
     Refuse(400, 'That is too long for IRC.');
   All := Text.Split([#10], TStringSplitOptions.ExcludeEmpty);
   if Length(All) > MostLines then
-    Refuse(400, 'Ten lines at a time at most: more looks like a flood to an IRC network.');
+    Refuse(400, 'You can send at most ten lines at a time. More looks like flooding to an IRC network.');
   if LinesWaiting(B.NetworkId) > MostAhead then
-    Refuse(429, 'Much of what you sent still waits for its turn: an IRC network takes a line every two seconds. Try again in a few minutes.');
+    Refuse(429, 'Many of your lines are still waiting to be sent: an IRC network accepts one line every two seconds. Try again in a few minutes.');
   Open := 0;
   if Text.StartsWith('/') and not Text.StartsWith('//') then
   begin
@@ -745,7 +833,7 @@ begin
   else
   begin
     if B.Kind = 'server' then
-      Refuse(400, 'This window takes commands, such as /join #channel.');
+      Refuse(400, 'You can only type commands in this window, such as /join #channel.');
     NeedReady(B.NetworkId);
     for Line in All do
       if Line.StartsWith('//') then
@@ -794,7 +882,7 @@ begin
     Free;
   end;
   if Nick = '' then
-    Refuse(400, 'Only what someone else said takes a reaction.');
+    Refuse(400, 'You can only react to what someone else said.');
   NeedReady(B.NetworkId);
   Talk(Me, B.NetworkId, B.Id, 'action', B.Name, Words + ' what ' + Nick + ' said: "' + FirstWords(Body, 60) + '"');
   SendJSON(AResponse, Ok);
@@ -858,7 +946,8 @@ end;
 { Every request comes through here: who may, then the work, then why not }
 procedure Serve(ARequest: TRequest; AResponse: TResponse);
 const
-  Gets: array[0..2] of record Name: string; Run: THandler; end = ((Name: ''; Run: @Answer), (Name: 'lines'; Run: @Lines), (Name: 'people'; Run: @People));
+  Gets: array[0..3] of record Name: string; Run: THandler; end = ((Name: ''; Run: @Answer), (Name: 'lines'; Run: @Lines), (Name: 'people'; Run: @People),
+    (Name: 'search'; Run: @Search));
   Posts: array[0..11] of record Name: string; Run: THandler; end = ((Name: 'network'; Run: @SaveNetwork), (Name: 'network/active'; Run: @SetActive),
     (Name: 'network/delete'; Run: @DeleteNetwork), (Name: 'login/keep'; Run: @KeepLogin), (Name: 'login/forget'; Run: @ForgetLogin), (Name: 'say'; Run: @SayThere), (Name: 'read'; Run: @MarkRead), (Name: 'close'; Run: @CloseThere),
     (Name: 'mute'; Run: @Mute), (Name: 'reactions'; Run: @AllowReactions), (Name: 'react'; Run: @React), (Name: 'clear'; Run: @ClearBuffer));
@@ -1069,7 +1158,7 @@ initialization
   RegisterSetting('irc_status_days', 'Days joins, leaves and the like are kept', '3', 'number', 'My IRC');
   RegisterSetting('irc_idle_days', 'Days without a visit after which a member is disconnected', '90', 'number', 'My IRC');
   RegisterSetting('irc_connect_gap', 'Seconds between two connections to the same server', '5', 'number', 'My IRC');
-  RegisterMemberPref('irc_away', 'My IRC: show me as away while no page of this site is open', True, @PartIsOn);
+  RegisterMemberPref('irc_away', 'My IRC: show me as away while I am away here or have no page of this site open', True, @PartIsOn);
   RegisterMeHook(@AddToMe);
   RegisterTable('CREATE TABLE IF NOT EXISTS irc_networks (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, name VARCHAR(40) NOT NULL,' +
     ' host VARCHAR(190) NOT NULL, port INT NOT NULL, nick VARCHAR(30) NOT NULL, alt VARCHAR(30) NOT NULL DEFAULT '''',' +
@@ -1104,6 +1193,7 @@ initialization
   HTTPRouter.RegisterRoute('/api/myirc', rmGet, @Serve);
   HTTPRouter.RegisterRoute('/api/myirc/lines', rmGet, @Serve);
   HTTPRouter.RegisterRoute('/api/myirc/people', rmGet, @Serve);
+  HTTPRouter.RegisterRoute('/api/myirc/search', rmGet, @Serve);
   HTTPRouter.RegisterRoute('/api/myirc/network', rmPost, @Serve);
   HTTPRouter.RegisterRoute('/api/myirc/network/active', rmPost, @Serve);
   HTTPRouter.RegisterRoute('/api/myirc/network/delete', rmPost, @Serve);

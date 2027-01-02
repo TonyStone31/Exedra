@@ -1024,7 +1024,7 @@ var
     Inc(Tries);
     if Tries > 600 then
     begin
-      Gone(TJSError.new(T('Nobody took the beam.')));
+      Gone(TJSError.new(T('Nobody accepted the beam.')));
       Exit;
     end;
     window.setTimeout(procedure
@@ -1101,7 +1101,7 @@ var
   Received: TJSPromise;
 begin
   Beam := TJSObject(await(JSValue, TJSResponse(await(JSValue, Fetch('/api/beam?token=' + string(Token)))).json));
-  if not Truthy(Beam['offer']) then raise TJSError.new(T('That beam is over.'));
+  if not Truthy(Beam['offer']) then raise TJSError.new(T('That beam has ended.'));
   Peer := TPeer.new(new(['iceServers', await(IceServers)]));
   Received := TJSPromise.new(procedure(Done, Fail: TJSPromiseResolver)
     begin
@@ -1140,7 +1140,7 @@ begin
             end;
           Channel.onclose := procedure(C: TJSObject)
             begin
-              if not Truthy(Head) or (Got < Head.size) then Fail(TJSError.new(T('The beam was cut off.')));
+              if not Truthy(Head) or (Got < Head.size) then Fail(TJSError.new(T('The beam was interrupted.')));
             end;
         end;
     end);

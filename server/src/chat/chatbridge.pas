@@ -551,14 +551,14 @@ begin
       if Param(1) = 'ACK' then
         Send('AUTHENTICATE PLAIN')
       else if Param(1) = 'NAK' then
-        Refuse('This network does not take a password this way.');
+        Refuse('This network does not accept a password this way.');
     'AUTHENTICATE':
       if Param(0) = '+' then
         Send('AUTHENTICATE ' + EncodeStringBase64(#0 + Setup.Nick + #0 + Setup.Password));
     '903':
       Send('CAP END');
     '902', '904', '905', '906':
-      Refuse('The network did not take the nick and password.');
+      Refuse('The network did not accept the nick and password.');
     '001':
     begin
       SignedIn := True;
@@ -585,7 +585,7 @@ begin
       if SameText(Who, Nick) then
         ChannelSays(Param(0), 'Reading');
     '403', '405', '471', '473', '474', '475', '476', '477':
-      ChannelSays(Param(1), 'Not let in: ' + CleanIrc(Text));
+      ChannelSays(Param(1), 'The channel did not let the relay in: ' + CleanIrc(Text));
     'KICK':
       if SameText(Param(1), Nick) then
       begin
@@ -593,7 +593,7 @@ begin
         At := Rows.IndexOf(Name);
         if At >= 0 then
         begin
-          Exec('UPDATE chat_bridge_channels SET held = :h WHERE id = :i', [CutText('Put out by ' + CleanNick(Who) + ': ' + CleanIrc(Param(2)), 200), PtrInt(Rows.Objects[At])]);
+          Exec('UPDATE chat_bridge_channels SET held = :h WHERE id = :i', [CutText('Removed by ' + CleanNick(Who) + ': ' + CleanIrc(Param(2)), 200), PtrInt(Rows.Objects[At])]);
           Rows.Delete(At);
           DropNames(Channels.Objects[Channels.IndexOf(Name)]);
           Channels.Delete(Channels.IndexOf(Name));
@@ -698,7 +698,7 @@ begin
       DoneConnection;
       // no line is this long: not IRC
       if Length(Buffer) > 16384 then
-        raise Exception.Create('The server does not speak IRC.');
+        raise Exception.Create('That server is not an IRC server.');
     end;
     // after a restore: in again, with the numbers as they are now
     if not Restoring and (Missed or (Round <> Restores)) or not PartOn('chat') then
@@ -992,18 +992,18 @@ begin
       Free;
     end;
   if (Id > 0) and (HostBefore = '') then
-    SendText(AResponse, 404, 'That network is gone.')
+    SendText(AResponse, 404, 'That network no longer exists.')
   else if (Name = '') or (Length(Name) > 40) then
     SendText(AResponse, 400, 'Give the network a name of 40 characters at most.')
   else if not Only(Host, ['a'..'z', '0'..'9', '.', '-']) or (Length(Host) > 190) or (Port < 1) or (Port > 65535) then
-    SendText(AResponse, 400, 'That is not a server and a port.')
+    SendText(AResponse, 400, 'Enter the address of a server and its port.')
   else if not Only(Nick, ['a'..'z', 'A'..'Z', '0'..'9', '-', '_', '[', ']', '\', '`', '^', '{', '}', '|']) or (Nick[1] in ['0'..'9', '-']) or (Length(Nick) > 30) then
-    SendText(AResponse, 400, 'An IRC nick is letters, digits, - and _, and starts with a letter.')
+    SendText(AResponse, 400, 'An IRC nick can only have letters, digits, - and _, and must start with a letter.')
   else if Length(Password) > 200 then
     SendText(AResponse, 400, 'That password is too long.')
   // the password kept here goes only to the server it was given for
   else if (Id > 0) and (Host <> HostBefore) and (Password = '') and (IntValue('SELECT COUNT(*) FROM chat_bridges WHERE id = :i AND password <> ''''', [Id]) > 0) then
-    SendText(AResponse, 400, 'Another server: type the password for it too.')
+    SendText(AResponse, 400, 'You changed the server. Type the password for the new server too.')
   else
   begin
     if Id = 0 then
@@ -1076,7 +1076,7 @@ begin
     Room := RoomById(RoomId);
     if Room.Id = 0 then
     begin
-      SendText(AResponse, 404, 'That channel is gone.');
+      SendText(AResponse, 404, 'That channel no longer exists.');
       Exit;
     end;
     OpenRoom(Room, Open, Me);
@@ -1088,9 +1088,9 @@ begin
   end;
   Room := FindRoom(Slug);
   if IntValue('SELECT COUNT(*) FROM chat_bridges WHERE id = :b', [Bridge]) = 0 then
-    SendText(AResponse, 404, 'That network is gone.')
+    SendText(AResponse, 404, 'That network no longer exists.')
   else if not Remote.StartsWith('#') or (Length(Remote) < 2) or (Length(Remote) > 80) or not Only(Remote, [#33..#43, #45..#126]) then
-    SendText(AResponse, 400, 'A channel there starts with # and has no spaces.')
+    SendText(AResponse, 400, 'The name of an IRC channel starts with # and has no spaces.')
   else if not ValidSlug(Slug) then
     SendText(AResponse, 400, 'A channel name is 2 to 40 lowercase letters, digits or hyphens.')
   else if IntValue('SELECT COUNT(*) FROM chat_bridge_channels c JOIN rooms r ON r.id = c.room_id WHERE c.bridge_id = :b AND c.remote = :m', [Bridge, Remote]) > 0 then

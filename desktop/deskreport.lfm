@@ -10,7 +10,7 @@ object ReportForm: TReportForm
   ClientWidth = 480
   Constraints.MinWidth = 480
   OnCreate = FormCreate
-  Position = poOwnerFormCenter
+  Position = poMainFormCenter
   object PromptLabel: TLabel
     Left = 16
     Height = 17
@@ -46,7 +46,7 @@ object ReportForm: TReportForm
     BorderSpacing.Left = 16
     BorderSpacing.Top = 8
     BorderSpacing.Right = 16
-    Caption = 'Sent along: your name, the server, the channel you are in, this program''s widgetset and system, and your window size. Nothing else.'
+    Caption = 'Sent along: your name, the server, the channel you are in, this program''s toolkit (GTK or Qt), your system, and your window size. Nothing else.'
     Font.Color = clGrayText
     ParentFont = False
     WordWrap = True

@@ -54,6 +54,10 @@ function CheckedFiles(Data: TJSONData): TJSONArray;
 function ReadDmPayload(const Data: string): TJSONObject;
 function DmEditPayload(Payload: TJSONObject; const Text: string): TJSONObject;
 function InCodeFence(const Text: string; Caret: integer): boolean;
+{ GTK puts the Enter that sends into the box as a line break all the same,
+  where the cursor is.  True when Text is Sent and that one line break;
+  Caret is then where the cursor was. }
+function EnterSlippedIn(const Text, Sent: string; out Caret: integer): boolean;
 function MessageLink(const Server: string; Id: integer): string;
 { The files waiting to go with the next message: their tokens, comma
   separated, as a post names them. }
@@ -275,6 +279,22 @@ begin
     Result := not Result;
     I := PosEx('```', S, I + 3);
   end;
+end;
+
+function EnterSlippedIn(const Text, Sent: string; out Caret: integer): boolean;
+var
+  I: integer;
+begin
+  Caret := 0;
+  Result := False;
+  if Length(Text) <> Length(Sent) + Length(LineEnding) then
+    Exit;
+  I := 1;
+  while (I <= Length(Sent)) and (Text[I] = Sent[I]) do
+    Inc(I);
+  Result := (Copy(Text, I, Length(LineEnding)) = LineEnding) and (Copy(Text, I + Length(LineEnding), MaxInt) = Copy(Sent, I, MaxInt));
+  if Result then
+    Caret := UTF8Length(Copy(Sent, 1, I - 1));
 end;
 
 function MessageLink(const Server: string; Id: integer): string;

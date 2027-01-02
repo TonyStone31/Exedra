@@ -154,7 +154,7 @@ var
     if Found <> nil then Kind := TJSString(Found['1']).toLowerCase else Kind := '';
     // a pasted screenshot has no name of its own; it is a picture
     if (Kind = '') and TJSRegexp.new('^image\/(png|jpeg|gif|webp)$').test(string(AFile['type'])) then Exit('');
-    if Kinds.indexOf(Kind) < 0 then Exit(T('%s is not a kind of file accepted here.', TextOr(AFile['name'], '')));
+    if Kinds.indexOf(Kind) < 0 then Exit(T('%s cannot be uploaded: this kind of file is not accepted here.', TextOr(AFile['name'], '')));
     if Number(AFile['size']) > Most * 1024 * 1024 then
       Exit(T('%s is too big: files can be %d MB at most here.', TextOr(AFile['name'], ''), Most));
     Result := '';

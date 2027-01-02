@@ -4,11 +4,19 @@
 
 /* ------------------------------------------------------ the left column */
 
-/* a small line over each network when there are more than one */
-.ircnet { display: flex; align-items: center; gap: 8px; margin: 6px 8px 2px; font-size: 12px; color: var(--side-dim); }
-.ircnet bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.group .dot, .ircnet .dot { width: 8px; height: 8px; box-shadow: none; }
-.group .dot:not(.online, .away), .ircnet .dot:not(.online, .away) { background: var(--side-dim); }
+/* a network: the head of its own tree, and the way to what its server says */
+.room.ircnet { margin: 12px 0 3px; padding: 4px 8px 4px 4px; gap: 6px; font-size: 16px; font-weight: 700; color: var(--side-strong); }
+#roomlist .room.ircnet:first-child { margin-top: 4px; }
+.room.ircnet .name { flex: 0 1 auto; }
+.room.ircnet .groupfold { justify-content: center; width: 20px; height: 24px; flex: none; color: var(--side-dim); }
+.room.ircnet .dot { width: 8px; height: 8px; margin-inline-end: auto; box-shadow: none; }
+.room.ircnet .dot:not(.online, .away) { background: var(--side-dim); }
+.room.ircnet .iconbtn.small { width: 22px; height: 22px; color: var(--side-dim); }
+.room.ircnet .iconbtn.small .icon { width: 15px; height: 15px; }
+.room.ircnet .iconbtn.small:hover { background: var(--count); color: var(--side-strong); }
+#roomlist .group.ircsub { margin-top: 8px; margin-bottom: 1px; font-size: 12.5px; font-weight: 650; color: var(--side-dim); }
+.ircaddnet { display: flex; align-items: center; gap: 8px; margin: 14px 8px 4px; font-size: 13px; font-weight: 600; }
+.ircaddnet .icon { width: 14px; height: 14px; }
 .room.gone .name { font-style: italic; opacity: .65; }
 
 /* ------------------------------------------------- the name and the topic */
@@ -33,21 +41,35 @@
 
 .irc-view #stream { overflow-anchor: none; }
 .irctop { margin: 0; padding: 8px 20px; min-height: 36px; text-align: center; font-size: 13px; }
-.ircline { position: relative; overflow: clip; display: grid; grid-template-columns: 52px 20px 126px minmax(0, 1fr); column-gap: 8px; padding: 2px 20px; }
+.ircline { position: relative; overflow: clip; display: grid; grid-template-columns: 52px 20px 144px minmax(0, 1fr); column-gap: 8px; padding: 2px 20px; }
 .ircline:hover { background: var(--msg-hover); }
 .ircline > time { color: var(--faint); font-size: 12px; line-height: 22.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ircline > .nick { text-align: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ircline > .nick { align-self: start; text-align: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ircline > .mark { text-align: end; color: var(--faint); }
 .ircline .words { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .ircline .nick { font-weight: 700; cursor: pointer; }
 .ircline .nick:hover { text-decoration: underline; }
-.ircline.own .nick { cursor: default; text-decoration: none; }
+.ircline.event .nick { font-weight: inherit; }
+/* before a name what they are here: @ an operator, + a voice; after it whether
+   they are: a green dot, an amber one for away, an empty ring for gone */
+.ircline:not(.event) .nick { position: relative; padding-inline-end: 15px; }
+.ircline .nick.m-here::after, .ircline .nick.m-gone::after { content: ""; position: absolute; inset-inline-end: 1px; top: calc(50% - 4.5px); width: 9px; height: 9px; box-sizing: border-box; border-radius: 50%; }
+.ircline .nick.m-here::after { background: #2fa866; }
+.ircline .nick.m-away::after { background: #e09a1a; }
+.ircline .nick.m-gone::after { border: 1.5px solid var(--faint); }
+.ircline .nick.m-op::before, .ircline .nick.m-voice::before { display: inline-block; margin-inline-end: 2px; font-weight: 800; font-style: normal; }
+.ircline .nick.m-op::before { content: "@"; color: var(--red); }
+.ircline .nick.m-voice::before { content: "+"; color: var(--teal); }
+button.person .here-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #2fa866; }
+button.person.m-away .here-dot { background: #e09a1a; }
+button.person.m-away .nick { color: var(--dim); }
 .ircline.is-action .words { font-style: italic; }
 .ircline.is-notice .words { color: var(--dim); }
 .ircline.is-notice > .mark { font-size: 12px; line-height: 22.5px; }
 .ircline.event .words { color: var(--dim); font-size: 13.5px; }
 .ircline.is-error .words { color: var(--red); }
-.ircline.mention { background: var(--mention); box-shadow: inset 3px 0 var(--amber); }
+.ircline.mention { background: var(--mention); box-shadow: inset 3px 0 var(--accent); }
+.ircline .you { font-weight: 700; color: var(--accent); }
 /* a nick's color: the site's own, which fit both themes */
 .nick-0 { color: var(--d); } .nick-1 { color: var(--teal); } .nick-2 { color: var(--k); } .nick-3 { color: var(--n); }
 .nick-4 { color: var(--s); } .nick-5 { color: var(--red); } .nick-6 { color: var(--amber); }
@@ -59,10 +81,10 @@
 .ircline:hover .more, .ircline .more:focus-visible { opacity: 1; }
 .ircline .more:hover { background: var(--bg); color: var(--ink); box-shadow: inset 0 0 0 1px var(--faint); }
 /* joins and quits as one line */
-.foldline { display: block; width: 100%; padding: 2px 20px 2px 242px; border: 0; border-radius: 0; background: none; color: var(--faint); font-size: 13px; text-align: start; }
+.foldline { display: block; width: 100%; padding: 2px 20px 2px 260px; border: 0; border-radius: 0; background: none; color: var(--faint); font-size: 13px; text-align: start; }
 .foldline::before { content: "\203A"; display: inline-block; width: 12px; margin-inline-start: -12px; }
 .foldline[aria-expanded=true]::before { transform: rotate(90deg); }
-[dir=rtl] .foldline { padding: 2px 242px 2px 20px; }
+[dir=rtl] .foldline { padding: 2px 260px 2px 20px; }
 .foldline:hover { color: var(--ink); }
 
 .ircunder { position: relative; flex: none; height: 0; }
@@ -74,13 +96,26 @@
   color: var(--dim); font-size: 14px; }
 .irchint span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
+/* what the search found, in the side panel */
+.ircline.flash { animation: msgflash 1.6s ease-out; }
+.irchits { overflow-y: auto; }
+.irchit { padding: 6px 16px; border-bottom: 1px solid var(--line); font-size: 14px; cursor: pointer; }
+.irchit:hover { background: var(--msg-hover); }
+.irchit.open { background: var(--mention); cursor: default; }
+.irchit.near { cursor: default; border-bottom: 0; padding-block: 2px; opacity: .8; }
+.hitwho { display: flex; align-items: baseline; gap: 8px; }
+.hitwho .nick { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hitwho time { margin-inline-start: auto; flex: none; color: var(--faint); font-size: 12px; }
+.irchit .words { overflow-wrap: anywhere; white-space: pre-wrap; }
+.irchitmore { display: block; margin: 10px 16px; }
+
 /* ------------------------------------------------------ menus and people */
 
 .ircreact .emojis { display: flex; }
 .ircreact { padding-bottom: 2px; border-bottom: 1px solid var(--line); }
 /* a channel may have a thousand people */
 button.person { width: 100%; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: start; content-visibility: auto;
-  contain-intrinsic-size: auto 29px; }
+  contain-intrinsic-size: auto 26px; }
 button.person:hover { background: var(--hover); }
 button.person .nick { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

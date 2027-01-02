@@ -9,11 +9,12 @@ unit DeskView;
 interface
 
 uses
-  Classes, SysUtils, DateUtils, fpjson, jsonparser, Graphics, Controls, StdCtrls, Menus, InkMemo, InkMarkdown;
+  Classes, SysUtils, DateUtils, fpjson, jsonparser, Graphics, Controls, StdCtrls, ExtCtrls, Menus, InkMemo, InkMarkdown, DeskRoomList;
 
 { One message.  Follows says it continues the one before (same author, a
-  few minutes later), so the name line is left out. }
-function MessageHtml(Msg: TJSONObject; Follows: boolean; PreviewOpen: boolean = False; PreviewFocus: boolean = False): string;
+  few minutes later), so the name line is left out.  CanShow puts a link
+  (ignored:id) on a message from someone ignored, which opens it. }
+function MessageHtml(Msg: TJSONObject; Follows: boolean; PreviewOpen: boolean = False; PreviewFocus: boolean = False; CanShow: boolean = False): string;
 { True when Msg goes under Before without its own name line. }
 function Continues(Before, Msg: TJSONObject): boolean;
 { True when Msg is the first of its day on show (Before nil or another day). }
@@ -22,8 +23,6 @@ function NewDay(Before, Msg: TJSONObject): boolean;
 function DayHtml(Msg: TJSONObject): string;
 { The line over the first message not read before this visit. }
 function NewMessagesHtml: string;
-{ A room in the list: its name, bold when unread, the mention count. }
-function RoomHtml(Room: TJSONObject; Paper: TColor = clWindow; Ink: TColor = clWindowText): string;
 function Escape(const S: string): string;
 { The emoji a reaction pill's link stands for (react:id:place, the place
   among its message's reactions) and the message's Id, among the messages
@@ -52,26 +51,314 @@ function Mix(Base, Ink: TColor; Share: double): TColor;
 function InkOf(FontColor: TColor): TColor;
 { The quiet ink for notes beside the text, half way from paper to ink. }
 function Muted(Paper, Ink: TColor): TColor;
+{ The labels of Form in the system's grey get the same quiet colour as the
+  messages: many themes draw that grey too faint to read. }
+procedure ReadableHints(Form: TComponent);
 { C as #rrggbb, for a style attribute or a stylesheet. }
 function Hex(C: TColor): string;
+function IsDark(Paper: TColor): boolean;
+{ Behind a message that names the reader: a soft blue, in a light theme
+  and in a dark one. }
+function MentionWash(Paper: TColor): TColor;
+function MentionHtml(const Html, Name: string): string;
+{ Fills a list with the people of a channel on IRC, operators first, then
+  those with a voice, then the rest; Names gets the name behind each row,
+  '' for a heading.  Dots puts a green dot before who is here and an amber
+  one before who is away. }
+procedure PutRanks(Box: TDeskPeople; Names: TStrings; People: TJSONArray; Dots: boolean);
+{ The search box at the right end of a header line, or the whole line for
+  the header. }
+procedure ShowSearch(Header, Search: TControl; Show: boolean);
 { A section heading in the room or people list, on a Paper background. }
 function SectionHtml(const Text: string; Paper, Ink: TColor): string;
-{ An unread or mention count: a small pill in the selection colors. }
-function CountBadge(N: integer): string;
 { The line over a room: its icon (an index in the list's images, -1 for
   none), its title and a quiet note (the topic) beside it. }
 function HeaderHtml(Pic: integer; const Title, Note: string; Paper, Ink: TColor; Menu: boolean = False): string;
 { What an empty room says, centered and quiet. }
 function EmptyHtml(const Text: string): string;
+{ The time of a message: the day too, and the year when it is another. }
+function WhenText(Msg: TJSONObject): string;
 { A private message from /api/dm as a room message, so MessageHtml shows
   it: plain ones have their text and files, locked ones a note.  The
   caller frees it. }
 function DmAsMessage(Item: TJSONObject; Locked: boolean = False): TJSONObject;
 
+{ A typed line taken as a command: its name in small letters, without the
+  slash, and what follows.  False when the line does not start with one. }
+function SplitCommand(const Line: string; out Name, Rest: string): boolean;
+{ True for /msg and /query, which never go to the server as a message: who
+  to write to ('' when nobody is named) and the words for them. }
+function ConversationCommand(const Line: string; out Who, Words: string): boolean;
+{ The token and the name in a file's address, /f/token/name; False for
+  anything that is not exactly that. }
+function FileOfLink(const Link: string; out FileToken, Name: string): boolean;
+{ The words Answer quotes: the message's own, or its first file's name. }
+function AnswerWords(Msg: TJSONObject): string;
+{ Marks what Who wrote in List as ignored or not; True when any was. }
+function MarkIgnored(List: TJSONArray; const Who: string; Ignored: boolean): boolean;
+{ True for the keys that paste: Ctrl+V and Shift+Insert. }
+function IsPasteKey(Key: word; Shift: TShiftState): boolean;
+{ Files copied in a file manager, waiting on the clipboard. }
+function PastedFiles(Paths: TStrings): boolean;
+{ A picture on the clipboard as a file's bytes, with a name for it; nil when
+  there is none, or when there is text too, which is pasted instead. }
+function PastedPicture(out Name: string): TBytesStream;
+{ A command's answer in its panel over Below, the message box's, until it is
+  closed: as high as its words need, a third of Room at most. }
+procedure ShowNote(Panel: TPanel; Box: TMemo; Below: TControl; const Words: string; Room: integer);
+
 implementation
 
 uses
-  Math, DeskActions, DeskContent;
+  Math, StrUtils, LCLType, LCLIntf, Clipbrd, HTTPProtocol, CrossDragDropData, DeskContent;
+
+function SplitCommand(const Line: string; out Name, Rest: string): boolean;
+var
+  S: string;
+  I: integer;
+begin
+  Name := '';
+  Rest := '';
+  S := Trim(Line);
+  Result := S.StartsWith('/');
+  if not Result then
+    Exit;
+  I := 2;
+  while (I <= Length(S)) and (S[I] > ' ') do
+    Inc(I);
+  Name := LowerCase(Copy(S, 2, I - 2));
+  Rest := Trim(Copy(S, I, MaxInt));
+end;
+
+function ConversationCommand(const Line: string; out Who, Words: string): boolean;
+const
+  Commands: array[0..1] of string = ('/msg', '/query');
+var
+  S, Name: string;
+  I: integer;
+begin
+  Result := False;
+  Who := '';
+  Words := '';
+  S := Trim(Line);
+  for Name in Commands do
+    if StartsText(Name, S) then
+    begin
+      I := Length(Name) + 1;
+      // /msgs is another word
+      if (I <= Length(S)) and (S[I] in ['a'..'z', 'A'..'Z', '0'..'9', '_']) then
+        Continue;
+      Result := True;
+      S := TrimLeft(Copy(S, I, MaxInt));
+      if S.StartsWith('@') then
+        Delete(S, 1, 1);
+      I := 1;
+      while (I <= Length(S)) and (S[I] > ' ') do
+        Inc(I);
+      Who := Copy(S, 1, I - 1);
+      Words := Trim(Copy(S, I, MaxInt));
+      Exit;
+    end;
+end;
+
+function FileOfLink(const Link: string; out FileToken, Name: string): boolean;
+var
+  Parts: TStringArray;
+  C: char;
+  I: integer;
+begin
+  FileToken := '';
+  Name := '';
+  Parts := Link.Split(['/']);
+  Result := (Length(Parts) = 4) and (Parts[0] = '') and (Parts[1] = 'f') and (Parts[2] <> '') and (Parts[3] <> '');
+  if not Result then
+    Exit;
+  for C in Parts[2] do
+    if not (C in ['a'..'z', 'A'..'Z', '0'..'9', '-', '_']) then
+      Exit(False);
+  FileToken := Parts[2];
+  Name := HTTPDecode(Parts[3]);
+  // only ever a suggestion for a name, never a way out of the folder
+  for I := 1 to Length(Name) do
+    if (Name[I] < ' ') or (Name[I] in ['/', '\', ':', '*', '?', '"', '<', '>', '|']) then
+      Name[I] := '_';
+  if Name.StartsWith('.') then
+    Name[1] := '_';
+end;
+
+function AnswerWords(Msg: TJSONObject): string;
+begin
+  Result := Msg.Get('body', '');
+  if Trim(Result) <> '' then
+    Result := DmReplyText(DmActionText(Msg.Get('name', ''), Result))
+  else if ArrayOf(Msg, 'files').Count > 0 then
+    Result := UTF8Encode(Copy(UTF8Decode(ArrayOf(Msg, 'files').Objects[0].Get('name', 'file')), 1, 140))
+  else
+    Result := '';
+end;
+
+function MarkIgnored(List: TJSONArray; const Who: string; Ignored: boolean): boolean;
+var
+  Item: TJSONEnum;
+begin
+  Result := False;
+  for Item in List do
+    if SameText(TJSONObject(Item.Value).Get('name', ''), Who) then
+    begin
+      TJSONObject(Item.Value).Booleans['ignored'] := Ignored;
+      Result := True;
+    end;
+end;
+
+function IsPasteKey(Key: word; Shift: TShiftState): boolean;
+begin
+  Shift := Shift * [ssShift, ssCtrl, ssAlt, ssMeta];
+  Result := ((Key = VK_V) and ((Shift = [ssCtrl]) or (Shift = [ssMeta]))) or ((Key = VK_INSERT) and (Shift = [ssShift]));
+end;
+
+{ What one format of the clipboard holds, '' when it is not there. }
+function ClipboardBytes(Format: TClipboardFormat): string;
+var
+  Data: TStringStream;
+begin
+  Result := '';
+  if (Format = 0) or not Clipboard.HasFormat(Format) then
+    Exit;
+  Data := TStringStream.Create('');
+  try
+    if Clipboard.GetFormat(Format, Data) then
+      Result := Data.DataString;
+  finally
+    Data.Free;
+  end;
+end;
+
+{$IFDEF WINDOWS}
+{ Explorer's list: a header with the place of the first name and whether the
+  names are in wide characters, then the names, each ended by a zero. }
+function DroppedFiles(Paths: TStrings): boolean;
+const
+  DropFormat = 15;  // CF_HDROP
+  HeaderSize = 20;
+var
+  Block: string;
+  Names: unicodestring;
+  Start: longword;
+  Name: string;
+begin
+  Block := ClipboardBytes(DropFormat);
+  if Length(Block) < HeaderSize then
+    Exit(False);
+  Start := PLongWord(@Block[1])^;
+  // names in the old single-byte form are left alone: nothing writes them
+  if (Start < HeaderSize) or (Start >= Length(Block)) or (PLongWord(@Block[17])^ = 0) then
+    Exit(False);
+  SetLength(Names, (Length(Block) - Start) div 2);
+  if Names <> '' then
+    Move(Block[Start + 1], Names[1], Length(Names) * 2);
+  for Name in string(UTF8Encode(Names)).Split([#0]) do
+  begin
+    if Name = '' then
+      Break;
+    Paths.Add(Name);
+  end;
+  Result := Paths.Count > 0;
+end;
+{$ENDIF}
+
+function PastedFiles(Paths: TStrings): boolean;
+var
+  Uris, Error: string;
+  I: integer;
+begin
+  Paths.Clear;
+  Uris := ClipboardBytes(Clipboard.FindFormatID('text/uri-list'));
+  Error := '';
+  Result := (Trim(Uris) <> '') and CrossDragDropURIsToFiles(Uris, Paths, Error);
+  {$IFDEF WINDOWS}
+  if not Result then
+    Result := DroppedFiles(Paths);
+  {$ENDIF}
+  for I := 0 to Paths.Count - 1 do
+    Result := Result and FileExists(Paths[I]) and not DirectoryExists(Paths[I]);
+  Result := Result and (Paths.Count > 0);
+  if not Result then
+    Paths.Clear;
+end;
+
+function PastedPicture(out Name: string): TBytesStream;
+const
+  Ready: array[0..4] of string = ('image/png', 'PNG', 'image/jpeg', 'image/gif', 'image/webp');
+  Names: array[0..4] of string = ('picture.png', 'picture.png', 'picture.jpg', 'picture.gif', 'picture.webp');
+var
+  Formats: TStringList;
+  Found, Data: string;
+  I: integer;
+  Pic: TPicture;
+  Png: TPortableNetworkGraphic;
+begin
+  Result := nil;
+  Name := 'picture.png';
+  Formats := TStringList.Create;
+  try
+    Clipboard.SupportedFormats(Formats);
+    for Found in Formats do
+      if StartsText('text/plain', Found) or (Found = 'UTF8_STRING') or (Found = 'STRING') or (Found = 'TEXT') then
+        Exit;
+  finally
+    Formats.Free;
+  end;
+  // as the other program gave it, where that is a file the site shows
+  for I := 0 to High(Ready) do
+  begin
+    Data := ClipboardBytes(Clipboard.FindFormatID(Ready[I]));
+    if Data <> '' then
+    begin
+      Name := Names[I];
+      Exit(TBytesStream.Create(BytesOf(Data)));
+    end;
+  end;
+  if not Clipboard.HasPictureFormat then
+    Exit;
+  Pic := TPicture.Create;
+  Png := TPortableNetworkGraphic.Create;
+  try
+    Pic.Assign(Clipboard);
+    if (Pic.Graphic = nil) or Pic.Graphic.Empty then
+      Exit;
+    Png.Assign(Pic.Bitmap);
+    Result := TBytesStream.Create;
+    Png.SaveToStream(Result);
+    Result.Position := 0;
+  finally
+    Png.Free;
+    Pic.Free;
+  end;
+end;
+
+procedure ShowNote(Panel: TPanel; Box: TMemo; Below: TControl; const Words: string; Room: integer);
+var
+  Bmp: TBitmap;
+  Bounds: TRect;
+  Text: string;
+begin
+  Text := TrimRight(Words);
+  Box.Lines.Text := Text;
+  Bmp := TBitmap.Create;
+  try
+    Bmp.SetSize(1, 1);
+    Bmp.Canvas.Font.Assign(Box.Font);
+    // the Close button and the scroll bar take their part of the width
+    Bounds := Rect(0, 0, Max(Box.Scale96ToFont(120), Below.Width - Box.Scale96ToFont(110)), 0);
+    DrawText(Bmp.Canvas.Handle, PChar(Text), Length(Text), Bounds, DT_CALCRECT or DT_WORDBREAK or DT_NOPREFIX);
+  finally
+    Bmp.Free;
+  end;
+  Panel.Height := Max(Box.Scale96ToFont(40), Min(Bounds.Bottom + Box.Scale96ToFont(20), Room div 3));
+  Panel.Top := Below.Top - Panel.Height;
+  Panel.Visible := True;
+  Box.SelStart := 0;
+end;
 
 procedure SizeExpiryBox(Box: TComboBox);
 var
@@ -119,13 +406,97 @@ end;
 
 function Muted(Paper, Ink: TColor): TColor;
 begin
-  Result := Mix(Paper, Ink, 0.55);
+  Result := Mix(Paper, Ink, 0.72);
+end;
+
+procedure ReadableHints(Form: TComponent);
+var
+  Part: TComponent;
+begin
+  for Part in Form do
+    if (Part is TLabel) and (TLabel(Part).Font.Color = clGrayText) then
+      TLabel(Part).Font.Color := Muted(clBtnFace, clWindowText);
 end;
 
 function Hex(C: TColor): string;
 begin
   C := ColorToRGB(C);
   Result := '#' + IntToHex(Red(C), 2) + IntToHex(Green(C), 2) + IntToHex(Blue(C), 2);
+end;
+
+function IsDark(Paper: TColor): boolean;
+var
+  C: TColor;
+begin
+  C := ColorToRGB(Paper);
+  Result := Red(C) + Green(C) + Blue(C) < 384;
+end;
+
+function MentionWash(Paper: TColor): TColor;
+begin
+  Result := Mix(Paper, $D6632C, 0.10);
+  if IsDark(Paper) then
+    Result := Mix(Paper, $FF8C5B, 0.18);
+end;
+
+procedure ShowSearch(Header, Search: TControl; Show: boolean);
+begin
+  Search.Visible := Show;
+  if Show then
+    Header.BorderSpacing.Right := Search.Width + 8
+  else
+    Header.BorderSpacing.Right := 0;
+end;
+
+procedure PutRanks(Box: TDeskPeople; Names: TStrings; People: TJSONArray; Dots: boolean);
+const
+  Titles: array[0..2] of string = ('Operators', 'Voice', 'Everyone else');
+  Ranks: array[0..2] of string = ('operator', 'voice', '');
+  Signs: array[0..2] of string = ('@', '+', '');
+  Inks: array[boolean, 0..1] of string = (('#cf3c3c', '#0a7a70'), ('#ff6b6b', '#3fd1c0'));
+  DotInks: array[boolean] of string = ('#2fa866', '#e09a1a');
+var
+  Group, Count, At: integer;
+  Item: TJSONEnum;
+  P: TJSONObject;
+  Name, Row, Quiet: string;
+  Dark: boolean;
+begin
+  Dark := IsDark(Box.Color);
+  Quiet := Hex(Muted(Box.Color, InkOf(Box.Font.Color)));
+  for Group := 0 to High(Ranks) do
+  begin
+    Count := 0;
+    At := Box.Html.Count;
+    for Item in People do
+    begin
+      P := TJSONObject(Item.Value);
+      if P.Get('rank', '') <> Ranks[Group] then
+        Continue;
+      Inc(Count);
+      Name := P.Get('name', '');
+      Row := Escape(Name);
+      if Dots and P.Get('away', False) then
+        Row := '<font color="' + Quiet + '">' + Row + '</font>';
+      if Group < 2 then
+        Row := '<font color="' + Inks[Dark, Group] + '"><b>' + Signs[Group] + '</b></font>' + Row;
+      if Dots then
+        Row := '<font color="' + DotInks[P.Get('away', False)] + '">&#9679;</font> ' + Row;
+      Box.Html.Add('&nbsp;' + Row);
+      Names.Add(Name);
+    end;
+    if Count > 0 then
+    begin
+      Box.Html.Insert(At, SectionHtml(Titles[Group] + ' &middot; ' + IntToStr(Count), Box.Color, InkOf(Box.Font.Color)));
+      Names.Insert(At, '');
+    end;
+  end;
+end;
+
+{ A message that calls the reader: a soft wash, and their own name in bold. }
+function MentionHtml(const Html, Name: string): string;
+begin
+  Result := '<div class="me">' + StringReplace(Html, '>@' + Escape(Name) + '</a>', '><b>@' + Escape(Name) + '</b></a>', [rfReplaceAll, rfIgnoreCase]) + '</div>';
 end;
 
 procedure StripeMemo(M: TInkMemo);
@@ -147,6 +518,7 @@ begin
     M.StyleSheet.Add(Marker);
     Paper := ColorToRGB(M.Color);
     M.StyleSheet.Add(ServerCodeStyles(Red(Paper) + Green(Paper) + Blue(Paper) < 384));
+    M.StyleSheet.Add('.me { background-color: ' + Hex(MentionWash(M.Color)) + ' }');
     M.StyleSheet.Add('.at, .edited, .reactions, .replies, .badge, .day, .empty, .pill { color: ' + Hex(Muted(M.Color, Ink)) + ' }');
     M.StyleSheet.Add('.day::before, .day::after, .new::before, .new::after, .pill { border-color: ' + Hex(Mix(M.Color, Ink, 0.2)) + ' }');
     M.StyleSheet.Add('.pill { background-color: ' + Hex(Mix(M.Color, Ink, 0.06)) + ' }');
@@ -167,11 +539,6 @@ end;
 function SectionHtml(const Text: string; Paper, Ink: TColor): string;
 begin
   Result := '<font color="' + Hex(Muted(Paper, Ink)) + '"><small><b>' + Text + '</b></small></font>';
-end;
-
-function CountBadge(N: integer): string;
-begin
-  Result := '<font bgcolor="' + Hex(clHighlight) + '" color="' + Hex(clHighlightText) + '" pad="1 6" radius="9" minw="18"><small><b>' + IntToStr(N) + '</b></small></font>';
 end;
 
 function HeaderHtml(Pic: integer; const Title, Note: string; Paper, Ink: TColor; Menu: boolean): string;
@@ -239,7 +606,6 @@ begin
   Result := '<p class="new">New messages</p>';
 end;
 
-{ The time of a message: the day too, and the year when it is another. }
 function WhenText(Msg: TJSONObject): string;
 var
   T: TDateTime;
@@ -380,7 +746,7 @@ begin
   end;
 end;
 
-function MessageHtml(Msg: TJSONObject; Follows: boolean; PreviewOpen: boolean; PreviewFocus: boolean): string;
+function MessageHtml(Msg: TJSONObject; Follows: boolean; PreviewOpen: boolean; PreviewFocus: boolean; CanShow: boolean): string;
 var
   Replies: integer;
 begin
@@ -398,7 +764,12 @@ begin
   if Msg.Get('deleted', False) then
     Result := Result + '<p><i>This message was deleted.</i></p>'
   else if Msg.Get('ignored', False) then
-    Result := Result + '<p><i>A message from someone you ignore.</i></p>'
+  begin
+    Result := Result + '<p><i>A message from ' + Escape(Msg.Get('name', '')) + ', whom you ignore.</i>';
+    if CanShow then
+      Result := Result + ' <a href="ignored:' + IntToStr(Msg.Get('id', 0)) + '">Show it</a>';
+    Result := Result + '</p>';
+  end
   else
   begin
     Result := Result + DmReplyHtml(Msg.Find('re')) + ServerBodyHtml(Msg.Get('html', ''));
@@ -461,21 +832,6 @@ begin
   finally
     Payload.Free;
   end;
-end;
-
-function RoomHtml(Room: TJSONObject; Paper: TColor; Ink: TColor): string;
-var
-  Name: string;
-begin
-  Name := Escape(Room.Get('title', Room.Get('slug', '')));
-  if (NotifyMode(Room) = 'all') and (RoomUnread(Room) > 0) then
-    Result := '<b>' + Name + '</b>'
-  else
-    Result := Name;
-  if RoomMentions(Room) > 0 then
-    Result := Result + ' ' + CountBadge(RoomMentions(Room));
-  if NotifyMode(Room) = 'none' then
-    Result := '<font color="' + Hex(Muted(Paper, Ink)) + '">' + Result + '</font>';
 end;
 
 initialization

@@ -62,9 +62,9 @@ begin
     Exit(Info(Say('You are not in that channel.')));
   Exec('DELETE FROM follows WHERE user_id = :u AND room_id = :r', [Me.Id, Other.Id]);
   if Other.Private then
-    Result := CommandResult('', Say('You left. Someone in it has to invite you back.'), '/')
+    Result := CommandResult('', Say('You left the channel. Someone in it has to invite you back.'), '/')
   else
-    Result := CommandResult('', Format(Say('It is out of your sidebar. /join #%s brings it back.'), [Other.Slug]), '/');
+    Result := CommandResult('', Format(Say('The channel is no longer in your sidebar. Use /join #%s to bring it back.'), [Other.Slug]), '/');
 end;
 
 function AwayCommand(const Me: TMember; const Room: TRoom; Parent: integer; const Args: string): TCommandResult;
@@ -75,7 +75,7 @@ begin
   if Why = '' then
     Why := 'away';
   Exec('UPDATE users SET away = :a WHERE id = :u', [Why, Me.Id]);
-  Result := Info(Format(Say('You are away: %s. People who mention you are told. /back when you return.'), [Why]));
+  Result := Info(Format(Say('You are away: %s. People who mention you are told. Use /back when you return.'), [Why]));
 end;
 
 function BackCommand(const Me: TMember; const Room: TRoom; Parent: integer; const Args: string): TCommandResult;
@@ -137,11 +137,11 @@ begin
   if not Room.Private then
     Exit(Info(Say('Anyone can /join a public channel. Mention them with @name instead.')));
   if not RoomCan(Me, 'invite', Room) then
-    Exit(Info(Say('Inviting is not open to you in this channel.')));
+    Exit(Info(Say('You are not allowed to invite members to this channel.')));
   if not Target(Args, Id, Name) then
     Exit(Info(Say('No member by that name.')));
   if IsFollower(Id, Room.Id) then
-    Exit(Info(Format(Say('%s is in here already.'), [Name])));
+    Exit(Info(Format(Say('%s is already in this channel.'), [Name])));
   Follow(Id, Room.Id);
   RingUser(Id, BellNote(['t', 'me']));
   Result := CommandResult('invited @' + Name, '');
@@ -153,13 +153,13 @@ var
   Name: string;
 begin
   if not Room.Private then
-    Exit(Info(Say('A public channel cannot be closed to anyone. /mute them instead.')));
+    Exit(Info(Say('You cannot remove someone from a public channel. Use /mute instead.')));
   if not RoomCan(Me, 'kick', Room) then
-    Exit(Info(Say('Taking people out is not open to you in this channel.')));
+    Exit(Info(Say('You are not allowed to remove members from this channel.')));
   if not Target(Args, Id, Name) or not IsFollower(Id, Room.Id) then
-    Exit(Info(Say('Nobody by that name is in here.')));
+    Exit(Info(Say('Nobody with that name is in this channel.')));
   if Untouchable(Id, Room) then
-    Exit(Info(Format(Say('%s cannot be taken out of this channel.'), [Name])));
+    Exit(Info(Format(Say('%s cannot be removed from this channel.'), [Name])));
   Exec('DELETE FROM follows WHERE user_id = :u AND room_id = :r', [Id, Room.Id]);
   Exec('DELETE FROM room_roles WHERE user_id = :u AND room_id = :r', [Id, Room.Id]);
   DropUser(Id);
@@ -172,7 +172,7 @@ var
   Name: string;
 begin
   if not RoomCan(Me, 'set-room-roles', Room) then
-    Exit(Info(Say('Naming channel moderators is not open to you here.')));
+    Exit(Info(Say('You are not allowed to name channel moderators here.')));
   if not Target(Args, Id, Name) then
     Exit(Info(Say('No member by that name.')));
   Exec(SqlInsertIgnore('room_roles', 'room_id, user_id, role', ':r, :u, ''room-moderator'''),
@@ -186,7 +186,7 @@ var
   Name: string;
 begin
   if not RoomCan(Me, 'set-room-roles', Room) then
-    Exit(Info(Say('Naming channel moderators is not open to you here.')));
+    Exit(Info(Say('You are not allowed to name channel moderators here.')));
   if not Target(Args, Id, Name) then
     Exit(Info(Say('No member by that name.')));
   Exec('DELETE FROM room_roles WHERE room_id = :r AND user_id = :u AND role = ''room-moderator''',
@@ -200,7 +200,7 @@ var
   Name: string;
 begin
   if not RoomCan(Me, 'mute', Room) then
-    Exit(Info(Say('Muting is not open to you here.')));
+    Exit(Info(Say('You are not allowed to mute members here.')));
   if not Target(Args, Id, Name) then
     Exit(Info(Say('No member by that name.')));
   if Untouchable(Id, Room) then
@@ -220,7 +220,7 @@ var
   Name: string;
 begin
   if not RoomCan(Me, 'mute', Room) then
-    Exit(Info(Say('Muting is not open to you here.')));
+    Exit(Info(Say('You are not allowed to mute members here.')));
   if not Target(Args, Id, Name) then
     Exit(Info(Say('No member by that name.')));
   Exec('DELETE FROM mutes WHERE room_id = :r AND user_id = :u', [Room.Id, Id]);
@@ -233,12 +233,12 @@ var
   Name, Roles: string;
 begin
   if not Can(Me, 'ban') then
-    Exit(Info(Say('Banning is for moderators.')));
+    Exit(Info(Say('Only moderators can ban members.')));
   if not Target(Args, Id, Name) or (Id = Me.Id) then
     Exit(Info(Say('No member by that name.')));
   Roles := VarToStr(Value('SELECT roles FROM users WHERE id = :u', [Id]));
   if Shielded(Roles) and not HasRole(Me.Roles, 'admin') then
-    Exit(Info(Say('Only an admin bans a moderator.')));
+    Exit(Info(Say('Only an admin can ban a moderator.')));
   Exec('UPDATE users SET banned = 1 WHERE id = :u', [Id]);
   Exec('DELETE FROM sessions WHERE user_id = :u', [Id]);
   DropUser(Id);
@@ -252,7 +252,7 @@ var
   Name: string;
 begin
   if not Can(Me, 'ban') then
-    Exit(Info(Say('Banning is for moderators.')));
+    Exit(Info(Say('Only moderators can ban members.')));
   if not Target(Args, Id, Name) then
     Exit(Info(Say('No member by that name.')));
   Exec('UPDATE users SET banned = 0 WHERE id = :u', [Id]);
@@ -268,7 +268,7 @@ begin
   if not Target(Args, Id, Name) or (Id = Me.Id) then
     Exit(Info(Say('No member by that name.')));
   Exec(SqlInsertIgnore('ignores', 'user_id, ignored_id', ':u, :o'), [Me.Id, Id]);
-  Result := Info(Format(Say('Ignoring %s: their messages fold away, their mentions and private messages do not reach you. /unignore %s undoes it.'), [Name, Name]));
+  Result := Info(Format(Say('You are ignoring %s. Their messages are folded away, and their mentions and private messages do not reach you. Use /unignore %s to undo this.'), [Name, Name]));
 end;
 
 function UnignoreCommand(const Me: TMember; const Room: TRoom; Parent: integer; const Args: string): TCommandResult;
@@ -286,17 +286,17 @@ initialization
   RegisterCommand('join', '/join #channel - go to a channel and follow it', @JoinCommand, True);
   RegisterCommand('part', '/part [#channel] - leave a channel (this one if none is named)', @PartCommand);
   RegisterCommand('away', '/away [why] - mark yourself away', @AwayCommand, True);
-  RegisterCommand('back', '/back - you are here again', @BackCommand, True);
+  RegisterCommand('back', '/back - mark yourself as back', @BackCommand, True);
   RegisterCommand('whois', '/whois name - who someone is and when they were here', @WhoisCommand, True);
   RegisterCommand('names', '/names - who is looking at this channel', @NamesCommand);
   RegisterCommand('invite', '/invite name - bring someone into this private channel', @InviteCommand);
-  RegisterCommand('kick', '/kick name - put someone out of this private channel', @KickCommand);
+  RegisterCommand('kick', '/kick name - remove someone from this private channel', @KickCommand);
   RegisterCommand('op', '/op name - make someone a moderator of this channel', @OpCommand);
-  RegisterCommand('deop', '/deop name - take the moderator''s role in this channel back', @DeopCommand);
-  RegisterCommand('mute', '/mute name [minutes] - stop someone talking in this channel', @MuteCommand);
+  RegisterCommand('deop', '/deop name - take away someone''s moderator role in this channel', @DeopCommand);
+  RegisterCommand('mute', '/mute name [minutes] - stop someone from talking in this channel', @MuteCommand);
   RegisterCommand('unmute', '/unmute name - let someone talk in this channel again', @UnmuteCommand);
-  RegisterCommand('ban', '/ban name - stop someone talking anywhere (moderators)', @BanCommand, True);
+  RegisterCommand('ban', '/ban name - stop someone from talking anywhere (moderators)', @BanCommand, True);
   RegisterCommand('unban', '/unban name - let someone talk again (moderators)', @UnbanCommand, True);
-  RegisterCommand('ignore', '/ignore name - fold away what someone says', @IgnoreCommand, True);
+  RegisterCommand('ignore', '/ignore name - hide what someone says', @IgnoreCommand, True);
   RegisterCommand('unignore', '/unignore name - show what someone says again', @UnignoreCommand, True);
 end.

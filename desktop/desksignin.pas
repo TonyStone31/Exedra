@@ -34,6 +34,8 @@ type
     StatusLabel: TLabel;
     JoinRow: TPanel;
     JoinLabel: TButton;
+    ForgotRow: TPanel;
+    ForgotButton: TButton;
     ButtonPanel1: TButtonPanel;
     LookupTimer: TTimer;
     procedure FormCreate(Sender: TObject);
@@ -41,6 +43,7 @@ type
     procedure FormShow(Sender: TObject);
     procedure OKButtonClick(Sender: TObject);
     procedure JoinLabelClick(Sender: TObject);
+    procedure ForgotButtonClick(Sender: TObject);
     procedure ServerEditChange(Sender: TObject);
     procedure LookupTick(Sender: TObject);
   private
@@ -77,7 +80,7 @@ var
 implementation
 
 uses
-  fpjson, Graphics, LCLIntf, fphttpserver, httpdefs, DeskKeys, DeskContent;
+  fpjson, Graphics, LCLIntf, fphttpserver, httpdefs, DeskKeys, DeskContent, DeskView;
 
   {$R *.lfm}
 
@@ -177,7 +180,7 @@ begin
   if (Code <> '') and (Failed = '') then
     AResponse.Content := Format(Page, ['Signed in', 'Exedra on this computer has your sign-in. You can close this tab.'])
   else
-    AResponse.Content := Format(Page, ['Not signed in', 'That sign-in did not go through. Go back to Exedra and try again.']);
+    AResponse.Content := Format(Page, ['Not signed in', 'The sign-in did not succeed. Go back to Exedra and try again.']);
   AResponse.ContentLength := Length(AResponse.Content);
   // One request is all; the loop ends after it.
   Web.Active := False;
@@ -192,6 +195,7 @@ end;
 procedure TSignInForm.FormCreate(Sender: TObject);
 begin
   Logo.Picture.LoadFromResourceName(HInstance, 'LOGO');
+  ReadableHints(Self);
   // The dialog closes itself once the server says yes.
   ButtonPanel1.OKButton.ModalResult := mrNone;
   // The joining fields wait hidden; hiding keeps their order, squeezing
@@ -371,7 +375,7 @@ begin
   if not ApiTargetCurrent(AccountTarget) then Exit;
   GrantState := TGrantListener(Listener).State;
   OpenURL(ProviderTarget.Address + '/signin-with/' + Provider + '?app=Exedra%20desktop&port=' + IntToStr(Port) + '&state=' + GrantState);
-  StatusLabel.Caption := 'Sign in in the browser, then press Allow there (port ' + IntToStr(Port) + ')... Cancel gives up.';
+  StatusLabel.Caption := 'Sign in using the browser, then press Allow there (port ' + IntToStr(Port) + '). Press Cancel to stop.';
 end;
 
 procedure TSignInForm.GrantArrived(const Code, Failed: string);
@@ -381,9 +385,9 @@ begin
   if Failed = 'closed' then
     SignInFailed('New accounts are closed on that server for now.')
   else if Failed = 'port' then
-    SignInFailed('No port of this computer could be listened on.')
+    SignInFailed('Exedra could not open a port on this computer, which it needs to get the browser''s answer.')
   else if (Failed <> '') or (Code = '') then
-    SignInFailed('That sign-in did not go through. Try again.')
+    SignInFailed('The sign-in did not succeed. Try again.')
   else
     ApiPostTargetAsync(ProviderTarget, '/api/grant', ['code', Code, 'state', GrantState], @SignInDone);
 end;
@@ -397,6 +401,7 @@ begin
   if FJoining then
     JoinPanel.Top := PasswordEdit.Top + PasswordEdit.Height + 1;
   JoinPanel.Visible := FJoining;
+  ForgotRow.Visible := not FJoining;
   RepeatEdit.Clear;
   StatusLabel.Caption := '';
   if FJoining then
@@ -416,6 +421,19 @@ begin
     JoinLabel.Caption := 'No account yet? &Join';
   end;
   NameEdit.SetFocus;
+end;
+
+{ The server's own sign-in page mails a link for a new password. }
+procedure TSignInForm.ForgotButtonClick(Sender: TObject);
+var
+  Address, Why: string;
+begin
+  if not ServerAddress(ServerEdit.Text, Address, Why) then
+    StatusLabel.Caption := Why
+  else if OpenURL(Address + '/signin') then
+    StatusLabel.Caption := 'The sign-in page is open in the browser. Choose "Forgot your password?" there.'
+  else
+    StatusLabel.Caption := 'The browser could not be opened. The page is ' + Address + '/signin';
 end;
 
 procedure TSignInForm.OKButtonClick(Sender: TObject);
@@ -447,7 +465,7 @@ begin
     Exit;
   end;
   SetBusy(True);
-  StatusLabel.Caption := 'Checking... Cancel gives up.';
+  StatusLabel.Caption := 'Checking... Press Cancel to stop.';
   AccountTarget := ApiTarget;
   ProviderTarget := AccountTarget;
   ProviderTarget.Address := Address;

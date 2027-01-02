@@ -176,7 +176,7 @@ var
     end;
 
   begin
-    Field('title', T('Title')); Field('url', T('Where it lives (an address), if it lives somewhere'));
+    Field('title', T('Title')); Field('url', T('Web address, if it has one'));
     Field('summary', T('What it is, in a few lines'), 'area');
     if Kinds.length > 0 then Field('kind', T('Kind'), Kinds) else Field('kind', T('Kind'));
     if (Works.length > 0) and Truthy(Item['id']) then Field('works_with', T('Works with'), Works);
@@ -518,7 +518,7 @@ begin
       new(['key', 'start', 'title', T('Started'), 'num', True, 'wide', True]), new(['key', 'skip', 'title', T('Not for me'), 'num', True, 'wide', True]),
       new(['key', 'last', 'title', T('Last'), 'wide', True, 'cell', TItemValue(function(R: TJSObject): JSValue begin Result := DateTimeText(R['last']); end)])),
     'noun', TCountText(function(N: NativeInt): string begin Result := TN(N, '%d crawler', '%d crawlers'); end), 'empty', T('No crawler followed the random links in this period.')]));
-  Holder.appendChild(El('p', 'hint', T('A reader is counted when the page''s script sends the click, or for a press; crawlers follow the links without either. The steps without a crawler name are mostly crawlers posing as browsers, or someone with scripts turned off.')));
+  Holder.appendChild(El('p', 'hint', T('A reader is counted when the page''s script reports a click, or when they press a button. Crawlers follow the links without doing either. Steps without a crawler name are mostly from crawlers pretending to be browsers, or from someone with scripts turned off.')));
   Asked := 0;
   Period.addEventListener('change', TJSRawEventHandler(procedure(E: TJSEvent) begin Load; end)); Hide.addEventListener('change', TJSRawEventHandler(procedure(E: TJSEvent) begin Load; end)); Load;
 end;

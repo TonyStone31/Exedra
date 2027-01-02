@@ -102,7 +102,7 @@ var
       var
         Typed: JSValue;
       begin
-        Typed := window.prompt(T('Restoring %s replaces every table with the backup’s (a table the backup does not have is emptied) and writes its files over the data folder and the pictures; files added since stay. Everyone else sees a "back in a minute" page while it runs, and a restart afterwards is wise. Type RESTORE to go ahead.', B['name']));
+        Typed := window.prompt(T('Restoring %s replaces every table with the one in the backup. A table that is not in the backup is emptied. Files from the backup replace those in the data folder and the pictures; files added since the backup stay. Everyone else sees a "back in a minute" page while the restore runs. It is best to restart the service afterwards. Type RESTORE to continue.', B['name']));
         if Same(Typed, nil) then Exit;
         try
           C.toast(await(JSValue, C.post('/api/admin/backup/restore', new(['name', B['name'], 'confirm', TJSString(Typed).trim]))));
@@ -144,7 +144,7 @@ var
         if Truthy(M['pictures']) then Holds.push(T('with pictures')) else Holds.push(T('no pictures'));
         if Truthy(M['logs']) then Holds.push(T('with access logs')) else Holds.push(T('no access logs'));
       end
-      else if Same(About['manifest'], nil) then Holds.push(T('no manifest inside: an early backup or not one made here'));
+      else if Same(About['manifest'], nil) then Holds.push(T('no manifest inside: this is an early backup, or it was not made here'));
       Detail := C.el('div', 'backup-holds dim', Holds.join(' · '));
       if Truthy(M) and Truthy(M['counts']) then
       begin
@@ -168,9 +168,9 @@ var
       if Truthy(About['checked']) then
       begin
         if Truthy(About['whole']) then
-          Row.appendChild(C.el('div', 'backup-check good', T('Checked %s: whole.', DateTimeText(About['checked'])) + ' ' + string(Either(About['note'], ''))))
+          Row.appendChild(C.el('div', 'backup-check good', T('Checked %s: the backup is complete.', DateTimeText(About['checked'])) + ' ' + string(Either(About['note'], ''))))
         else
-          Row.appendChild(C.el('div', 'backup-check bad', T('Checked %s: NOT whole.', DateTimeText(About['checked'])) + ' ' + string(Either(About['note'], ''))));
+          Row.appendChild(C.el('div', 'backup-check bad', T('Checked %s: the backup is NOT complete.', DateTimeText(About['checked'])) + ' ' + string(Either(About['note'], ''))));
       end
       else Row.appendChild(C.el('div', 'backup-check warn', T('Not checked yet.')));
       Down := C.el('a', 'small-link', T('Download'));
@@ -282,7 +282,7 @@ var
       Exit;
     end;
     Box.replaceChildren;
-    Box.appendChild(C.el('p', 'hint', T('A backup is one zip file with every table of the database, the data folder with members’ files, and the program’s config file. The pictures are large: the wiki’s hold what members uploaded, so they belong in a whole backup. The access logs are only history. Each goes in when asked. Backups are kept on the server in %s.', Data['folder'])));
+    Box.appendChild(C.el('p', 'hint', T('A backup is one zip file. It holds every table of the database, the data folder with members’ files, and the program’s config file. The pictures are large, but the wiki’s pictures include what members uploaded, so a complete backup needs them. The access logs are only history. Pictures and access logs are included only if you choose them. Backups are kept on the server in %s.', Data['folder'])));
     // what needs saying first
     List := SortBy(TJSArray(Either(Data['backups'], TJSArray.new)).slice(0), function(A, B: TJSObject): double
       begin
@@ -306,7 +306,7 @@ var
       for I := 0 to Worries.length - 1 do Notice.appendChild(C.el('div', '', Worries[I]));
       Box.appendChild(Notice);
     end
-    else Box.appendChild(C.el('p', 'notice good', T('A whole backup from the last day and a half is here, and the copy on the other machine is fresh.')));
+    else Box.appendChild(C.el('p', 'notice good', T('There is a complete backup here from the last 36 hours, and the copy on the other machine is recent.')));
     // the job running, or how the last one ended
     if Truthy(Data['busy']) then
     begin
@@ -379,7 +379,7 @@ var
       T('Make a backup here with the pictures, and download it (or copy it from the folder above).'),
       T('On the new machine: install MariaDB and the client library, make an empty database, and put the program, its static, templates and lang folders and a config file naming that database in one folder, with a data folder the service’s user owns.'),
       T('With the service stopped, as that user, run the program with its config file and --restore and the path of the backup file. It builds the tables, loads every table, puts the data folder and the pictures back (where it may write), and leaves the old config file beside the backups to compare.'),
-      T('Start the service. The site is as it was; members stay signed in from the old sessions only if they sign in again.'));
+      T('Start the service. The site is as it was, but members have to sign in again.'));
     for I := 0 to Lines.length - 1 do Steps.appendChild(C.el('li', '', Lines[I]));
     Move.appendChild(Steps);
     Move.appendChild(C.el('p', 'dim', 'exedra site.ini --restore /path/site-20260101-000000.zip · exedra site.ini --backup --pictures --logs'));

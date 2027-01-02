@@ -174,8 +174,8 @@ var
     Active := Rows.filter(function(B: JSValue; Index: NativeInt; All: TJSArray): boolean begin Result := Truthy(TJSObject(B)['active']); end).length;
     Stat(Tiles, Active, T('Blocked right now'), undefined, undefined);
     Stat(Tiles, Rows.filter(function(B: JSValue; Index: NativeInt; All: TJSArray): boolean begin Result := Truthy(TJSObject(B)['for_good']); end).length,
-      T('For good'), undefined, undefined);
-    Stat(Tiles, Rows.length - Active, T('Over, still listed'), undefined, undefined);
+      T('Permanent'), undefined, undefined);
+    Stat(Tiles, Rows.length - Active, T('Ended, still listed'), undefined, undefined);
     List.set_(Rows);
   end;
 
@@ -187,9 +187,9 @@ var
 begin
   Tiles := C.el('div', 'tiles-admin');
   TKit(Box).fill(
-    C.el('p', 'hint', T('An address that asks for six missing pages in a minute, or gets ten passwords wrong in a quarter hour, is shut out for an hour; after three times, for thirty days. Published crawlers, checked against the addresses their companies publish, are never limited or blocked; a browser string that claims to be one of them from another address is refused. This network and the addresses in Settings, allowed_ips, are never blocked either. Allow adds an address there. With an AbuseIPDB key in Settings, an address that probes or guesses passwords here is looked up on AbuseIPDB and reported back, and blocked for good when its confidence of abuse is at the set level or above. Type an address to see its story, or to block it by hand.')),
+    C.el('p', 'hint', T('An address that asks for six missing pages in a minute, or gets ten passwords wrong in 15 minutes, is blocked for an hour. After three such blocks, it is blocked for thirty days. Published crawlers, checked against the addresses their companies publish, are never limited or blocked. A browser string that claims to be one of them from another address is refused. This network and the addresses in the setting allowed_ips are never blocked either. Allow adds an address to that setting. With an AbuseIPDB key in Settings, an address that probes or guesses passwords here is looked up on AbuseIPDB and reported there. It is blocked permanently when its confidence of abuse is at the set level or above. Type an address to see its history, or to block it yourself.')),
     Tiles);
-  StateWords := new(['forgood', T('For good'), 'blocked', T('Blocked now'), 'over', T('Over')]);
+  StateWords := new(['forgood', T('Permanent'), 'blocked', T('Blocked now'), 'over', T('Ended')]);
   List := ListView(Box, TListOptions(new([
     'id', 'blocks', 'key', FieldOf('ip'), 'sort', '-when', 'csv', 'blocked',
     'search', T('Filter, or type an address and press Enter to look it up'),
@@ -206,10 +206,10 @@ begin
       Column('when', T('Last change'), 'dw', nil, function(B: TJSObject): JSValue begin Result := DateTimeText(B['when']); end),
       Column('until', T('Until'), 'w', nil, function(B: TJSObject): JSValue
         begin
-          if Truthy(B['for_good']) then Result := T('for good') else Result := DateTimeText(B['until']);
+          if Truthy(B['for_good']) then Result := T('permanently') else Result := DateTimeText(B['until']);
         end)),
     'filters', Items(
-      Filter('state', T('State'), T('Every state'), Items(Pair('blocked', T('Blocked now')), Pair('forgood', T('For good')), Pair('over', T('Over'))),
+      Filter('state', T('State'), T('Every state'), Items(Pair('blocked', T('Blocked now')), Pair('forgood', T('Permanent')), Pair('over', T('Ended'))),
         function(B: TJSObject; V: string): JSValue
         begin
           if V = 'forgood' then Result := B['for_good'] else if V = 'blocked' then Result := B['active'] else Result := not Truthy(B['active']);
@@ -278,7 +278,7 @@ begin
   if Truthy(V['referer']) then From := OutLink(V['referer']) else From := T('typed in, a bookmark, or not said');
   C.facts(Holder, Items(Pair(T('First seen'), Stamp(V['first'])), Pair(T('Last seen'), Stamp(V['last'])), Pair(T('Pages'), V['pages']),
     Pair(T('Requests'), V['requests']), Pair(T('Open tab checks'), Either(V['polls'], 0)),
-    Pair(T('Came in on'), PageLink(V['entry'])), Pair(T('From'), From), Pair(T('Browser'), V['agent'])));
+    Pair(T('Entry page'), PageLink(V['entry'])), Pair(T('From'), From), Pair(T('Browser'), V['agent'])));
   Acts := C.el('div', 'lv-actions');
   Acts.appendChild(LookButton(V['ip']));
   Holder.appendChild(Acts);
@@ -301,7 +301,7 @@ begin
   // the overview: the numbers, the hours, where people came from and what they read most
   Box := Subs.holder('overview');
   Tiles := C.el('div', 'tiles-admin');
-  Stat(Tiles, R['people'], T('People'), T('a browser that took the page whole, not a bot'), undefined);
+  Stat(Tiles, R['people'], T('People'), T('a browser that loaded the whole page, not a bot'), undefined);
   Stat(Tiles, R['people_pages'], T('Pages they read'), undefined, undefined);
   Stat(Tiles, R['bot_requests'], T('Bot requests'), TN(TJSArray(R['bots']).length, '%d bot or crawler', '%d bots and crawlers'), undefined);
   Stat(Tiles, R['members_seen'], T('Members signed in'), undefined, undefined);
@@ -406,7 +406,7 @@ begin
       Column('member', T('Member'), '', nil, @MemberOf),
       Column('pages', T('Pages'), 'n'),
       Column('requests', T('Requests'), 'nw'),
-      Column('entry', T('Came in on'), '', nil, PageOf('entry')),
+      Column('entry', T('Entry page'), '', nil, PageOf('entry')),
       Column('from', T('From'), 'w', function(V: TJSObject): JSValue begin Result := HostOf(V['referer']); end),
       Column('browser', T('Browser'), 'w', @BrowserOfRow)),
     'filters', Items(
@@ -770,7 +770,7 @@ end;
 // of what people asked for, and the bots', as the report told them apart
 procedure DrawLatest(Box: TJSHTMLElement; R: TJSObject);
 begin
-  Box.appendChild(C.el('p', 'hint', T('The latest thousand requests from people and four hundred from bots in the period, newest first. Pick an address for its whole story.')));
+  Box.appendChild(C.el('p', 'hint', T('The latest thousand requests from people and four hundred from bots in the period, newest first. Pick an address for all its details.')));
   ListView(Box, TListOptions(new([
     'id', 'v-latest2', 'key', TRowValue(function(L: TJSObject): JSValue begin Result := string(L['at']) + string(L['ip']) + string(L['path']) + string(L['kind']); end),
     'sort', '-at', 'csv', 'latest-' + WindowName(R), 'page', 200,
@@ -870,7 +870,7 @@ begin
       C.el('span', '', DateText(TJSArray(Days[Days.length - 1])[0])));
     Box.appendChild(Caption);
   end;
-  Box.appendChild(C.el('p', 'hint', T('UTC days. Counts are saved each minute. People are browsers that took the page whole, bots everything else that came; each address counts once in each part and day, and totals add those counts. People are counted from 6 Nov 2026.')));
+  Box.appendChild(C.el('p', 'hint', T('Days are in UTC. Counts are saved each minute. People are browsers that loaded the whole page; bots are everything else. Each address counts once in each part and day, and totals add those counts. People are counted from 6 Nov 2026.')));
   Totals := TJSMap.new;
   for I := 0 to DayRows.length - 1 do
   begin
@@ -937,12 +937,12 @@ var
 
 begin
   Box.replaceChildren;
-  Box.appendChild(C.el('p', 'hint', T('Every address is judged on its own, whatever it said it was: its busiest minute, how many browser strings and members it used, the pages it asked for that are not here, the scanner paths it probed, how often the guard turned it away, and whether it named a crawler it is not. A published crawler is welcome at any pace; an address on the allowed list (or this network) is not weighed. Pick a row for the whole story and the block buttons.')));
+  Box.appendChild(C.el('p', 'hint', T('Every address is judged on its own, whatever it said it was: its busiest minute, how many browser strings and members it used, the pages it asked for that are not here, the scanner paths it probed, how often the guard turned it away, and whether it falsely claimed to be a crawler. A published crawler may send requests at any speed. An address on the allowed list (or this network) is not judged. Pick a row for all the details and the block buttons.')));
   Concerns := TJSArray(R['concerns']);
   if Num(R['concerns_count']) > Concerns.length then
-    Box.appendChild(C.el('p', 'hint', T('The %s weighed heaviest are listed, of %s.', LocaleNumber(Concerns.length), LocaleNumber(R['concerns_count']))));
+    Box.appendChild(C.el('p', 'hint', T('The %s of most concern are listed, of %s.', LocaleNumber(Concerns.length), LocaleNumber(R['concerns_count']))));
   Kinds := ReasonKinds;
-  BlockWords := new(['forgood', T('For good'), 'blocked', T('Blocked now'), 'over', T('Block over')]);
+  BlockWords := new(['forgood', T('Permanent'), 'blocked', T('Blocked now'), 'over', T('Block ended')]);
   ListView(Box, TListOptions(new([
     'id', 'v-concerns', 'key', FieldOf('ip'), 'sort', '-score', 'csv', 'concerns-' + WindowName(R),
     'search', T('Filter by address, bot or reason'), 'rows', Concerns,
@@ -992,7 +992,7 @@ begin
       Column('last', T('Last seen'), 'dw', nil, StampOf('last'))),
     'filters', Items(
       Filter('block', T('Blocked'), T('Blocked or not'),
-        Items(Pair('forgood', T('For good')), Pair('blocked', T('Blocked now')), Pair('over', T('Block over')), Pair('none', T('Never blocked'))),
+        Items(Pair('forgood', T('Permanent')), Pair('blocked', T('Blocked now')), Pair('over', T('Block ended')), Pair('none', T('Never blocked'))),
         function(Concern: TJSObject; V: string): JSValue
         begin
           if V = 'none' then Result := not Truthy(Concern['block']) else Result := Same(Concern['block'], V);
@@ -1067,7 +1067,7 @@ begin
     'noun', Noun('%d page', '%d pages'), 'empty', T('Nothing yet.')])));
 
   Box := Subs.holder('searches');
-  Hint := T('What people typed in the search boxes and pages. A box that searches as one types counts once, with the words as they ended.');
+  Hint := T('What people typed in the search boxes and pages. A box that searches while you type counts once, with the final words.');
   if Truthy(HideMe) then Hint := Hint + ' ' + T('Your own searches are left out while Hide my visits is ticked.');
   Box.appendChild(C.el('p', 'hint', Hint));
   ListView(Box, TListOptions(new([

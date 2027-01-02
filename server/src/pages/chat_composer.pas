@@ -122,7 +122,7 @@ begin
         end));
       Ask.addEventListener('error', TJSRawEventHandler(procedure(E: TJSEvent)
         begin
-          Reject(TJSError.new(T('The file did not go up. Check the connection and try again.')));
+          Reject(TJSError.new(T('The file could not be uploaded. Check your connection and try again.')));
         end));
       Ask.send(Form);
     end);
@@ -241,7 +241,7 @@ var
           Done := await(JSValue, Goes(Sent, Chip, Share).catch(function(Err: JSValue): JSValue
             begin
               if Same(Sent, Small) then raise TJSError(Err);
-              Toast(T('That photo did not go up at full size. Sending it smaller.'));
+              Toast(T('The photo could not be uploaded at full size. A smaller version is being sent.'));
               Result := Goes(Small, Chip, Share);
             end));
           Share.remove;
@@ -318,7 +318,7 @@ var
       // a message does not go out with half its files
       Sending := True;
       Send.disabled := True;
-      Toast(T('Sending when the files are up'));
+      Toast(T('The message will be sent when the files are uploaded'));
       Each := TJSArray.from(Asking);
       for I := 0 to Each.length - 1 do TProc(Each[I])();
       while Busy.size > 0 do await(JSValue, TJSPromise.all(JSValue(TJSArray.from(Busy))));
@@ -469,7 +469,7 @@ begin
     (not Truthy(Parent) or TJSString(S.answer.key).startsWith('thread ')) then S.answer := nil;
   if Dm then
   begin
-    Beam := IconButton('beam', T('Beam a file: straight to them, never stored here'));
+    Beam := IconButton('beam', T('Beam a file: it goes directly to the other person and is never stored here'));
     Beam.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent) begin Pick(BeamPick, Beam); end));
     Row.appendChild(Beam);
   end;

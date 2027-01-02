@@ -39,7 +39,7 @@ begin
     Tools.appendChild(Link('/dm/' + Enc(Who.name), 'primary', T('Private message')));
     if Who.ignored then Ignore := El('button', '', T('Stop ignoring')) else Ignore := El('button', '', T('Ignore'));
     TJSHTMLButtonElement(TJSHTMLElement(Ignore))._type := 'button';
-    Ignore.title := T('Their messages fold away, and their mentions and private messages do not reach you');
+    Ignore.title := T('Their messages are folded away, and their mentions and private messages do not reach you');
     Ignore.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent) async
       var
         Turn: string;
@@ -64,7 +64,7 @@ var
 begin
   ShelfHead := El('div', 'shelfhead');
   ShelfHead.append(Icon('shelf'), El('b', '', T('%s’s shelf', Who.name)),
-    El('span', '', T('what they put up to stay: things they made, found or want to keep in view')));
+    El('span', '', T('what they keep on display: things they made, found or want to keep in view')));
   Find('#card').appendChild(ShelfHead);
   Info := nil;
   try

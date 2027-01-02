@@ -35,7 +35,7 @@ begin
   if Text = '' then
     SendText(AResponse, 400, 'Say what went wrong, even in a few words.')
   else if TooManyTries(Ip, 'bug', Limit, 60) then
-    SendText(AResponse, 429, 'That is a lot of reports for one hour. Thank you; try again later.')
+    SendText(AResponse, 429, 'You have sent too many reports in one hour. Thank you; please try again later.')
   else
   begin
     NoteTry(Ip, 'bug');
@@ -46,7 +46,7 @@ begin
       [Me.Id, Copy(Who, 1, 40), Ip, Page, Text, Info]);
     // The answer goes out before the mail: the report is kept already, and
     // a mail server can take seconds, during which the sender saw nothing.
-    SendText(AResponse, 200, 'Sent. Thank you - it goes straight to whoever runs this site.');
+    SendText(AResponse, 200, 'Sent. Thank you. Your report goes directly to the people who run this site.');
     ReportsTo := Config.ReadString('mail', 'reports_to', '');
     if ReportsTo <> '' then
       SendMail(ReportsTo, 'Bug report from ' + Who,

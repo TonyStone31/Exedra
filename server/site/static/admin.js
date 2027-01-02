@@ -1018,7 +1018,7 @@ rtl.module("Admin_List",["System","JS","Web"],function () {
     var Result = null;
     Result = $mod.C.el("button","",window.t("Everything about this address"));
     Result["type"] = "button";
-    Result.title = window.t("Its whole story in the period, the guard's facts included, under Address");
+    Result.title = window.t("All its details in the period, with the guard's facts, under Address");
     Result.addEventListener("click",function (E) {
       $mod.LookUpAddress(Ip);
     });
@@ -1043,7 +1043,7 @@ rtl.module("Admin_List",["System","JS","Web"],function () {
      else if (Kind === "pretender") {
       Result = window.t("names %s’s crawler from outside its addresses",X["text"])}
      else if (Kind === "fake") {
-      Result = window.t("claims to be %s; its DNS says no",X["text"])}
+      Result = window.t("claims to be %s, but its DNS does not confirm it",X["text"])}
      else if (Kind === "missing") {
       Result = window.tn(N,"%d page that is not here","%d pages that are not here")}
      else if (Kind === "probes") {
@@ -1335,7 +1335,7 @@ rtl.module("Admin_Address",["System","JS","Web","Admin_List"],function () {
        else if (Boolean(G) && Boolean(G["allowed"])) Head.appendChild(pas.Admin_List.C.chip(window.t("Allowed"),"admin"));
       if (Boolean(G) && Boolean(G["block"]) && Boolean(G["block"]["active"])) {
         if (Boolean(G["block"]["for_good"])) {
-          Head.appendChild(pas.Admin_List.C.chip(window.t("Blocked for good"),"bad"))}
+          Head.appendChild(pas.Admin_List.C.chip(window.t("Blocked permanently"),"bad"))}
          else Head.appendChild(pas.Admin_List.C.chip(window.t("Blocked now"),"bad"));
       };
       if (Number(A["score"]) > 0) Head.appendChild(pas.Admin_List.C.chip(window.t("Of concern"),"open"));
@@ -1343,7 +1343,7 @@ rtl.module("Admin_Address",["System","JS","Web","Admin_List"],function () {
       if (!Boolean(A["requests"])) {
         if (Boolean(pas.Admin_List.S["adminCan"]) && pas.Admin_List.S.adminCan("view-visitors")) {
           Holder.appendChild(pas.Admin_List.C.el("p","dim",window.t("Nothing from this address in the period.")))}
-         else Holder.appendChild(pas.Admin_List.C.el("p","dim",window.t("The log is for those who may view visitors.")));
+         else Holder.appendChild(pas.Admin_List.C.el("p","dim",window.t("Only those who may view visitors can open the log.")));
       } else {
         Tiles = pas.Admin_List.C.el("div","tiles-admin");
         pas.Admin_List.Stat(Tiles,A["requests"],window.t("Requests"),window.t("%s to %s",pas.Admin_List.Stamp(A["first"]),pas.Admin_List.Stamp(A["last"])),undefined);
@@ -1380,14 +1380,14 @@ rtl.module("Admin_Address",["System","JS","Web","Admin_List"],function () {
         if (Boolean(G["local"])) {
           List.appendChild(pas.Admin_List.C.el("li","good",window.t("This network: never blocked or limited.")))}
          else if (Boolean(G["allowed"])) List.appendChild(pas.Admin_List.C.el("li","good",window.t("On the allowed list (Settings, allowed_ips): never blocked or limited.")));
-        if (Boolean(G["crawler"])) List.appendChild(pas.Admin_List.C.el("li","good",window.t("A published crawler, by the addresses its company publishes or its name pointing back to the address: never limited or blocked by the guard.")));
+        if (Boolean(G["crawler"])) List.appendChild(pas.Admin_List.C.el("li","good",window.t("This is a published crawler: its company publishes this address, or its name points back to the address. The guard never limits or blocks it.")));
         X = G["block"];
         if (Boolean(X) && Boolean(X["active"])) {
           if (Boolean(X["for_good"])) {
-            List.appendChild(pas.Admin_List.C.el("li","bad",window.t("Blocked for good: %s (%s).",X["reason"],window.dateTimeText(X["when"]))))}
+            List.appendChild(pas.Admin_List.C.el("li","bad",window.t("Blocked permanently: %s (%s).",X["reason"],window.dateTimeText(X["when"]))))}
            else List.appendChild(pas.Admin_List.C.el("li","bad",window.t("Blocked until %s: %s. Blocked %d times so far.",window.dateTimeText(X["until"]),X["reason"],X["times"])));
         } else if (Boolean(X)) {
-          List.appendChild(pas.Admin_List.C.el("li","",window.t("Not blocked now. Last block: %s, over since %s; blocked %d times so far.",X["reason"],window.dateTimeText(X["until"]),X["times"])))}
+          List.appendChild(pas.Admin_List.C.el("li","",window.t("Not blocked now. Last block: %s, ended %s; blocked %d times so far.",X["reason"],window.dateTimeText(X["until"]),X["times"])))}
          else List.appendChild(pas.Admin_List.C.el("li","",window.t("Not blocked, and never has been.")));
         if (Boolean(G["abuse"])) {
           Ab = G["abuse"];
@@ -1609,7 +1609,7 @@ rtl.module("Admin_Address",["System","JS","Web","Admin_List"],function () {
       };
       if (!Boolean(pas.Admin_List.S["adminCan"]) || !pas.Admin_List.S.adminCan("manage-blocks")) return;
       if (Boolean(B) && Boolean(B["active"])) {
-        Lift = pas.Admin_List.C.el("button","",window.t("Lift"));
+        Lift = pas.Admin_List.C.el("button","",window.t("Lift the block"));
         Lift["type"] = "button";
         Lift.addEventListener("click",function (E) {
           Act("lift",undefined);
@@ -1617,13 +1617,13 @@ rtl.module("Admin_Address",["System","JS","Web","Admin_List"],function () {
         Holder.appendChild(Lift);
       };
       if (!Boolean(B) || !Boolean(B["for_good"])) {
-        ForGood = pas.Admin_List.C.el("button","bad",window.t("Block for good"));
+        ForGood = pas.Admin_List.C.el("button","bad",window.t("Block permanently"));
         ForGood["type"] = "button";
         ForGood.addEventListener("click",function (E) {
           var Go = false;
           if (Boolean(Crawler)) {
             Go = CrawlerOk()}
-           else Go = window.confirm(window.t("Block %s for good?",Ip));
+           else Go = window.confirm(window.t("Block %s permanently?",Ip));
           if (Go) Act("forgood",undefined);
         });
         Holder.appendChild(ForGood);
@@ -1757,7 +1757,7 @@ rtl.module("Admin_Backup",["System","JS","Web","Admin_List"],function () {
         };
         async function RestoreNow(E) {
           var Typed = undefined;
-          Typed = window.prompt(window.t('Restoring %s replaces every table with the backup’s (a table the backup does not have is emptied) and writes its files over the data folder and the pictures; files added since stay. Everyone else sees a "back in a minute" page while it runs, and a restart afterwards is wise. Type RESTORE to go ahead.',B["name"]));
+          Typed = window.prompt(window.t('Restoring %s replaces every table with the one in the backup. A table that is not in the backup is emptied. Files from the backup replace those in the data folder and the pictures; files added since the backup stay. Everyone else sees a "back in a minute" page while the restore runs. It is best to restart the service afterwards. Type RESTORE to continue.',B["name"]));
           if (pas.Admin_List.Same(Typed,null)) return;
           try {
             pas.Admin_List.C.toast(await pas.Admin_List.C.post("/api/admin/backup/restore",pas.JS.New(["name",B["name"],"confirm",Typed.trim()])));
@@ -1795,7 +1795,7 @@ rtl.module("Admin_Backup",["System","JS","Web","Admin_List"],function () {
           if (Boolean(M["logs"])) {
             Holds.push(window.t("with access logs"))}
            else Holds.push(window.t("no access logs"));
-        } else if (pas.Admin_List.Same(About["manifest"],null)) Holds.push(window.t("no manifest inside: an early backup or not one made here"));
+        } else if (pas.Admin_List.Same(About["manifest"],null)) Holds.push(window.t("no manifest inside: this is an early backup, or it was not made here"));
         Detail = pas.Admin_List.C.el("div","backup-holds dim",Holds.join(" · "));
         if (Boolean(M) && Boolean(M["counts"])) {
           More = pas.Admin_List.C.el("a","small-link",window.t("Tables"));
@@ -1817,8 +1817,8 @@ rtl.module("Admin_Backup",["System","JS","Web","Admin_List"],function () {
         } else Row.appendChild(Detail);
         if (Boolean(About["checked"])) {
           if (Boolean(About["whole"])) {
-            Row.appendChild(pas.Admin_List.C.el("div","backup-check good",window.t("Checked %s: whole.",window.dateTimeText(About["checked"])) + " " + ("" + pas.Admin_List.Either(About["note"],""))))}
-           else Row.appendChild(pas.Admin_List.C.el("div","backup-check bad",window.t("Checked %s: NOT whole.",window.dateTimeText(About["checked"])) + " " + ("" + pas.Admin_List.Either(About["note"],""))));
+            Row.appendChild(pas.Admin_List.C.el("div","backup-check good",window.t("Checked %s: the backup is complete.",window.dateTimeText(About["checked"])) + " " + ("" + pas.Admin_List.Either(About["note"],""))))}
+           else Row.appendChild(pas.Admin_List.C.el("div","backup-check bad",window.t("Checked %s: the backup is NOT complete.",window.dateTimeText(About["checked"])) + " " + ("" + pas.Admin_List.Either(About["note"],""))));
         } else Row.appendChild(pas.Admin_List.C.el("div","backup-check warn",window.t("Not checked yet.")));
         Down = pas.Admin_List.C.el("a","small-link",window.t("Download"));
         Down["href"] = Name["href"];
@@ -1918,7 +1918,7 @@ rtl.module("Admin_Backup",["System","JS","Web","Admin_List"],function () {
         return;
       };
       Box.replaceChildren();
-      Box.appendChild(pas.Admin_List.C.el("p","hint",window.t("A backup is one zip file with every table of the database, the data folder with members’ files, and the program’s config file. The pictures are large: the wiki’s hold what members uploaded, so they belong in a whole backup. The access logs are only history. Each goes in when asked. Backups are kept on the server in %s.",Data["folder"])));
+      Box.appendChild(pas.Admin_List.C.el("p","hint",window.t("A backup is one zip file. It holds every table of the database, the data folder with members’ files, and the program’s config file. The pictures are large, but the wiki’s pictures include what members uploaded, so a complete backup needs them. The access logs are only history. Pictures and access logs are included only if you choose them. Backups are kept on the server in %s.",Data["folder"])));
       List = pas.Admin_List.SortBy(pas.Admin_List.Either(Data["backups"],new Array()).slice(0),function (A, B) {
         var Result = 0.0;
         if ($impl.Less(A["when"],B["when"])) {
@@ -1950,7 +1950,7 @@ rtl.module("Admin_Backup",["System","JS","Web","Admin_List"],function () {
           Notice.appendChild(pas.Admin_List.C.el("div","",Worries[I]));
         };
         Box.appendChild(Notice);
-      } else Box.appendChild(pas.Admin_List.C.el("p","notice good",window.t("A whole backup from the last day and a half is here, and the copy on the other machine is fresh.")));
+      } else Box.appendChild(pas.Admin_List.C.el("p","notice good",window.t("There is a complete backup here from the last 36 hours, and the copy on the other machine is recent.")));
       if (Boolean(Data["busy"])) {
         Line = pas.Admin_List.C.el("p","notice working");
         if (pas.Admin_List.Same(Data["doing"],"restore")) {
@@ -2022,7 +2022,7 @@ rtl.module("Admin_Backup",["System","JS","Web","Admin_List"],function () {
       Move = pas.Admin_List.C.el("details","backup-move");
       Move.appendChild(pas.Admin_List.C.el("summary","",window.t("Moving the site to another machine")));
       Steps = pas.Admin_List.C.el("ol");
-      Lines = Array.of(window.t("Make a backup here with the pictures, and download it (or copy it from the folder above)."),window.t("On the new machine: install MariaDB and the client library, make an empty database, and put the program, its static, templates and lang folders and a config file naming that database in one folder, with a data folder the service’s user owns."),window.t("With the service stopped, as that user, run the program with its config file and --restore and the path of the backup file. It builds the tables, loads every table, puts the data folder and the pictures back (where it may write), and leaves the old config file beside the backups to compare."),window.t("Start the service. The site is as it was; members stay signed in from the old sessions only if they sign in again."));
+      Lines = Array.of(window.t("Make a backup here with the pictures, and download it (or copy it from the folder above)."),window.t("On the new machine: install MariaDB and the client library, make an empty database, and put the program, its static, templates and lang folders and a config file naming that database in one folder, with a data folder the service’s user owns."),window.t("With the service stopped, as that user, run the program with its config file and --restore and the path of the backup file. It builds the tables, loads every table, puts the data folder and the pictures back (where it may write), and leaves the old config file beside the backups to compare."),window.t("Start the service. The site is as it was, but members have to sign in again."));
       for (var $l2 = 0, $end2 = Lines.length - 1; $l2 <= $end2; $l2++) {
         I = $l2;
         Steps.appendChild(pas.Admin_List.C.el("li","",Lines[I]));
@@ -2582,7 +2582,7 @@ rtl.module("Admin_Visitors",["System","JS","Web","Admin_List"],function () {
       return Result;
     })),"noun",$impl.Noun("%d page","%d pages"),"empty",window.t("Nothing yet.")]));
     Box = Subs.holder("searches");
-    Hint = window.t("What people typed in the search boxes and pages. A box that searches as one types counts once, with the words as they ended.");
+    Hint = window.t("What people typed in the search boxes and pages. A box that searches while you type counts once, with the final words.");
     if (Boolean(HideMe)) Hint = Hint + " " + window.t("Your own searches are left out while Hide my visits is ticked.");
     Box.appendChild(pas.Admin_List.C.el("p","hint",Hint));
     pas.Admin_List.ListView(Box,pas.JS.New(["id","v-searches","key",function (Search) {
@@ -2783,8 +2783,8 @@ rtl.module("Admin_Visitors",["System","JS","Web","Admin_List"],function () {
           var Result = false;
           Result = Boolean(B["for_good"]);
           return Result;
-        }).length,window.t("For good"),undefined,undefined);
-        pas.Admin_List.Stat(Tiles,Rows.length - Active,window.t("Over, still listed"),undefined,undefined);
+        }).length,window.t("Permanent"),undefined,undefined);
+        pas.Admin_List.Stat(Tiles,Rows.length - Active,window.t("Ended, still listed"),undefined,undefined);
         List.set(Rows);
         return Result;
       };
@@ -2795,8 +2795,8 @@ rtl.module("Admin_Visitors",["System","JS","Web","Admin_List"],function () {
         });
       };
       Tiles = pas.Admin_List.C.el("div","tiles-admin");
-      Box.replaceChildren(pas.Admin_List.C.el("p","hint",window.t("An address that asks for six missing pages in a minute, or gets ten passwords wrong in a quarter hour, is shut out for an hour; after three times, for thirty days. Published crawlers, checked against the addresses their companies publish, are never limited or blocked; a browser string that claims to be one of them from another address is refused. This network and the addresses in Settings, allowed_ips, are never blocked either. Allow adds an address there. With an AbuseIPDB key in Settings, an address that probes or guesses passwords here is looked up on AbuseIPDB and reported back, and blocked for good when its confidence of abuse is at the set level or above. Type an address to see its story, or to block it by hand.")),Tiles);
-      StateWords = pas.JS.New(["forgood",window.t("For good"),"blocked",window.t("Blocked now"),"over",window.t("Over")]);
+      Box.replaceChildren(pas.Admin_List.C.el("p","hint",window.t("An address that asks for six missing pages in a minute, or gets ten passwords wrong in 15 minutes, is blocked for an hour. After three such blocks, it is blocked for thirty days. Published crawlers, checked against the addresses their companies publish, are never limited or blocked. A browser string that claims to be one of them from another address is refused. This network and the addresses in the setting allowed_ips are never blocked either. Allow adds an address to that setting. With an AbuseIPDB key in Settings, an address that probes or guesses passwords here is looked up on AbuseIPDB and reported there. It is blocked permanently when its confidence of abuse is at the set level or above. Type an address to see its history, or to block it yourself.")),Tiles);
+      StateWords = pas.JS.New(["forgood",window.t("Permanent"),"blocked",window.t("Blocked now"),"over",window.t("Ended")]);
       List = pas.Admin_List.ListView(Box,pas.JS.New(["id","blocks","key",$impl.FieldOf("ip"),"sort","-when","csv","blocked","search",window.t("Filter, or type an address and press Enter to look it up"),"enter",function (Ip) {
         if (Boolean(Ip)) pas.Admin_List.LookUpAddress(Ip);
       },"columns",Array.of($impl.Column("ip",window.t("Address"),"",null,function (B) {
@@ -2820,10 +2820,10 @@ rtl.module("Admin_Visitors",["System","JS","Web","Admin_List"],function () {
       },""),$impl.Column("until",window.t("Until"),"w",null,function (B) {
         var Result = undefined;
         if (Boolean(B["for_good"])) {
-          Result = window.t("for good")}
+          Result = window.t("permanently")}
          else Result = window.dateTimeText(B["until"]);
         return Result;
-      },"")),"filters",Array.of($impl.Filter("state",window.t("State"),window.t("Every state"),Array.of($impl.Pair("blocked",window.t("Blocked now")),$impl.Pair("forgood",window.t("For good")),$impl.Pair("over",window.t("Over"))),function (B, V) {
+      },"")),"filters",Array.of($impl.Filter("state",window.t("State"),window.t("Every state"),Array.of($impl.Pair("blocked",window.t("Blocked now")),$impl.Pair("forgood",window.t("Permanent")),$impl.Pair("over",window.t("Ended"))),function (B, V) {
         var Result = undefined;
         if (V === "forgood") {
           Result = B["for_good"]}
@@ -2908,7 +2908,7 @@ rtl.module("Admin_Visitors",["System","JS","Web","Admin_List"],function () {
       if (Boolean(V["referer"])) {
         From = pas.Admin_List.OutLink(V["referer"])}
        else From = window.t("typed in, a bookmark, or not said");
-      pas.Admin_List.C.facts(Holder,Array.of($impl.Pair(window.t("First seen"),pas.Admin_List.Stamp(V["first"])),$impl.Pair(window.t("Last seen"),pas.Admin_List.Stamp(V["last"])),$impl.Pair(window.t("Pages"),V["pages"]),$impl.Pair(window.t("Requests"),V["requests"]),$impl.Pair(window.t("Open tab checks"),pas.Admin_List.Either(V["polls"],0)),$impl.Pair(window.t("Came in on"),pas.Admin_List.PageLink(V["entry"])),$impl.Pair(window.t("From"),From),$impl.Pair(window.t("Browser"),V["agent"])));
+      pas.Admin_List.C.facts(Holder,Array.of($impl.Pair(window.t("First seen"),pas.Admin_List.Stamp(V["first"])),$impl.Pair(window.t("Last seen"),pas.Admin_List.Stamp(V["last"])),$impl.Pair(window.t("Pages"),V["pages"]),$impl.Pair(window.t("Requests"),V["requests"]),$impl.Pair(window.t("Open tab checks"),pas.Admin_List.Either(V["polls"],0)),$impl.Pair(window.t("Entry page"),pas.Admin_List.PageLink(V["entry"])),$impl.Pair(window.t("From"),From),$impl.Pair(window.t("Browser"),V["agent"])));
       Acts = pas.Admin_List.C.el("div","lv-actions");
       Acts.appendChild(pas.Admin_List.LookButton(V["ip"]));
       Holder.appendChild(Acts);
@@ -2941,7 +2941,7 @@ rtl.module("Admin_Visitors",["System","JS","Web","Admin_List"],function () {
       var I = 0;
       Box = Subs.holder("overview");
       Tiles = pas.Admin_List.C.el("div","tiles-admin");
-      pas.Admin_List.Stat(Tiles,R["people"],window.t("People"),window.t("a browser that took the page whole, not a bot"),undefined);
+      pas.Admin_List.Stat(Tiles,R["people"],window.t("People"),window.t("a browser that loaded the whole page, not a bot"),undefined);
       pas.Admin_List.Stat(Tiles,R["people_pages"],window.t("Pages they read"),undefined,undefined);
       pas.Admin_List.Stat(Tiles,R["bot_requests"],window.t("Bot requests"),window.tn(R["bots"].length,"%d bot or crawler","%d bots and crawlers"),undefined);
       pas.Admin_List.Stat(Tiles,R["members_seen"],window.t("Members signed in"),undefined,undefined);
@@ -3050,7 +3050,7 @@ rtl.module("Admin_Visitors",["System","JS","Web","Admin_List"],function () {
         var Result = undefined;
         Result = pas.Admin_List.AddressCell$1(V["ip"],V["flagged"]);
         return Result;
-      },""),$impl.Column("member",window.t("Member"),"",null,$impl.MemberOf,""),$impl.Column("pages",window.t("Pages"),"n",null,null,""),$impl.Column("requests",window.t("Requests"),"nw",null,null,""),$impl.Column("entry",window.t("Came in on"),"",null,$impl.PageOf("entry"),""),$impl.Column("from",window.t("From"),"w",function (V) {
+      },""),$impl.Column("member",window.t("Member"),"",null,$impl.MemberOf,""),$impl.Column("pages",window.t("Pages"),"n",null,null,""),$impl.Column("requests",window.t("Requests"),"nw",null,null,""),$impl.Column("entry",window.t("Entry page"),"",null,$impl.PageOf("entry"),""),$impl.Column("from",window.t("From"),"w",function (V) {
         var Result = undefined;
         Result = pas.Admin_List.HostOf(V["referer"]);
         return Result;
@@ -3463,7 +3463,7 @@ rtl.module("Admin_Visitors",["System","JS","Web","Admin_List"],function () {
       }]));
     };
     $impl.DrawLatest = function (Box, R) {
-      Box.appendChild(pas.Admin_List.C.el("p","hint",window.t("The latest thousand requests from people and four hundred from bots in the period, newest first. Pick an address for its whole story.")));
+      Box.appendChild(pas.Admin_List.C.el("p","hint",window.t("The latest thousand requests from people and four hundred from bots in the period, newest first. Pick an address for all its details.")));
       pas.Admin_List.ListView(Box,pas.JS.New(["id","v-latest2","key",function (L) {
         var Result = undefined;
         Result = "" + L["at"] + ("" + L["ip"]) + ("" + L["path"]) + ("" + L["kind"]);
@@ -3584,7 +3584,7 @@ rtl.module("Admin_Visitors",["System","JS","Web","Admin_List"],function () {
         Caption.append(pas.Admin_List.C.el("span","",window.dateText(Days[0][0])),pas.Admin_List.C.el("span","",window.t("requests a day, bots included")),pas.Admin_List.C.el("span","",window.dateText(Days[Days.length - 1][0])));
         Box.appendChild(Caption);
       };
-      Box.appendChild(pas.Admin_List.C.el("p","hint",window.t("UTC days. Counts are saved each minute. People are browsers that took the page whole, bots everything else that came; each address counts once in each part and day, and totals add those counts. People are counted from 6 Nov 2026.")));
+      Box.appendChild(pas.Admin_List.C.el("p","hint",window.t("Days are in UTC. Counts are saved each minute. People are browsers that loaded the whole page; bots are everything else. Each address counts once in each part and day, and totals add those counts. People are counted from 6 Nov 2026.")));
       Totals = new Map();
       for (var $l3 = 0, $end3 = DayRows.length - 1; $l3 <= $end3; $l3++) {
         I = $l3;
@@ -3648,11 +3648,11 @@ rtl.module("Admin_Visitors",["System","JS","Web","Admin_List"],function () {
         return Result;
       };
       Box.replaceChildren();
-      Box.appendChild(pas.Admin_List.C.el("p","hint",window.t("Every address is judged on its own, whatever it said it was: its busiest minute, how many browser strings and members it used, the pages it asked for that are not here, the scanner paths it probed, how often the guard turned it away, and whether it named a crawler it is not. A published crawler is welcome at any pace; an address on the allowed list (or this network) is not weighed. Pick a row for the whole story and the block buttons.")));
+      Box.appendChild(pas.Admin_List.C.el("p","hint",window.t("Every address is judged on its own, whatever it said it was: its busiest minute, how many browser strings and members it used, the pages it asked for that are not here, the scanner paths it probed, how often the guard turned it away, and whether it falsely claimed to be a crawler. A published crawler may send requests at any speed. An address on the allowed list (or this network) is not judged. Pick a row for all the details and the block buttons.")));
       Concerns = R["concerns"];
-      if (Number(R["concerns_count"]) > Concerns.length) Box.appendChild(pas.Admin_List.C.el("p","hint",window.t("The %s weighed heaviest are listed, of %s.",pas.Admin_List.LocaleNumber(Concerns.length),pas.Admin_List.LocaleNumber(R["concerns_count"]))));
+      if (Number(R["concerns_count"]) > Concerns.length) Box.appendChild(pas.Admin_List.C.el("p","hint",window.t("The %s of most concern are listed, of %s.",pas.Admin_List.LocaleNumber(Concerns.length),pas.Admin_List.LocaleNumber(R["concerns_count"]))));
       Kinds = pas.Admin_List.ReasonKinds();
-      BlockWords = pas.JS.New(["forgood",window.t("For good"),"blocked",window.t("Blocked now"),"over",window.t("Block over")]);
+      BlockWords = pas.JS.New(["forgood",window.t("Permanent"),"blocked",window.t("Blocked now"),"over",window.t("Block ended")]);
       pas.Admin_List.ListView(Box,pas.JS.New(["id","v-concerns","key",$impl.FieldOf("ip"),"sort","-score","csv","concerns-" + pas.Admin_List.WindowName(R),"search",window.t("Filter by address, bot or reason"),"rows",Concerns,"columns",Array.of($impl.Column("score",window.t("Weight"),"n",null,null,""),$impl.Column("ip",window.t("Address"),"",null,function (Concern) {
         var Result = undefined;
         Result = pas.Admin_List.C.el("b","lv-ip",Concern["ip"]);
@@ -3709,7 +3709,7 @@ rtl.module("Admin_Visitors",["System","JS","Web","Admin_List"],function () {
         };
         Result = Chips;
         return Result;
-      },"lv-text"),$impl.Column("requests",window.t("Requests"),"n",null,null,""),$impl.Column("peak",window.t("Busiest minute"),"nw",null,null,""),$impl.Column("last",window.t("Last seen"),"dw",null,$impl.StampOf("last"),"")),"filters",Array.of($impl.Filter("block",window.t("Blocked"),window.t("Blocked or not"),Array.of($impl.Pair("forgood",window.t("For good")),$impl.Pair("blocked",window.t("Blocked now")),$impl.Pair("over",window.t("Block over")),$impl.Pair("none",window.t("Never blocked"))),function (Concern, V) {
+      },"lv-text"),$impl.Column("requests",window.t("Requests"),"n",null,null,""),$impl.Column("peak",window.t("Busiest minute"),"nw",null,null,""),$impl.Column("last",window.t("Last seen"),"dw",null,$impl.StampOf("last"),"")),"filters",Array.of($impl.Filter("block",window.t("Blocked"),window.t("Blocked or not"),Array.of($impl.Pair("forgood",window.t("Permanent")),$impl.Pair("blocked",window.t("Blocked now")),$impl.Pair("over",window.t("Block ended")),$impl.Pair("none",window.t("Never blocked"))),function (Concern, V) {
         var Result = undefined;
         if (V === "none") {
           Result = !Boolean(Concern["block"])}
@@ -3901,7 +3901,7 @@ rtl.module("Admin_Site",["System","JS","Web","Admin_List"],function () {
     };
     if (Boolean(Data["unlisted_proxies"])) Box.appendChild(pas.Admin_List.C.el("p","problem",window.t("Requests arrive through %s, which the config file does not name under proxies. Until it does, every visitor looks like that one address and the guard cannot tell them apart.",Data["unlisted_proxies"])));
     Box.appendChild(pas.Admin_List.C.el("h2","",window.t("Community modules")));
-    Box.appendChild(pas.Admin_List.C.el("p","hint",window.t("Each module can be on or off. A module that is off has no pages and no entries here; what it holds is kept.")));
+    Box.appendChild(pas.Admin_List.C.el("p","hint",window.t("Each module can be on or off. A module that is off has no pages and no entries here, but its content is kept.")));
     Cards = pas.Admin_List.C.el("div","part-cards");
     Box.appendChild(Cards);
     Names = pas.JS.New(["chat",window.t("Chat"),"wiki",window.t("Wiki"),"forum",window.t("Forum"),"myirc",window.t("My IRC")]);
@@ -3954,8 +3954,15 @@ rtl.module("Admin_Site",["System","JS","Web","Admin_List"],function () {
     };
   };
   this.AdminLook = function (Box) {
-    var Logo = null;
-    var Shown = "";
+    function Shown(Theme, Plain) {
+      var Result = "";
+      var Logo = null;
+      Logo = pas.Admin_List.C.$(".brandlogo." + Theme);
+      if (Boolean(Logo)) {
+        Result = "" + Logo["src"]}
+       else Result = Plain;
+      return Result;
+    };
     function Part(What, Title, Hint, Preview) {
       var Form = null;
       var Img = null;
@@ -3986,7 +3993,8 @@ rtl.module("Admin_Site",["System","JS","Web","Admin_List"],function () {
       Img.addEventListener("load",function (E) {
         Img.hidden = false;
       });
-      Img["src"] = Preview;
+      Img.hidden = (What === "logo-light") && !Boolean(pas.Admin_List.C.$(".brandlogo.for-light"));
+      if (!Img.hidden) Img["src"] = Preview;
       FileBox = pas.Admin_List.C.el("input");
       FileBox["type"] = "file";
       FileBox["name"] = "picture";
@@ -4007,12 +4015,9 @@ rtl.module("Admin_Site",["System","JS","Web","Admin_List"],function () {
       Form.append(Img,FileBox,Save,Remove);
       Box.appendChild(Form);
     };
-    Logo = pas.Admin_List.C.$(".brandlogo");
     Part("icon",window.t("Icon"),window.t("One square PNG or JPEG, 512 by 512 pixels or more. It becomes the browser tab icon, the installed app's icon and the notification icon, in every size they need."),"/icon-192.png");
-    if (Boolean(Logo)) {
-      Shown = "" + Logo["src"]}
-     else Shown = "/site/logo.png";
-    Part("logo",window.t("Logo"),window.t('Shown in the header, 32 pixels high, beside the name or instead of it (Settings, "Show the name beside the logo"). It sits on the dark header bar in both themes, so use light lettering. A wide PNG with a clear background works best.'),Shown);
+    Part("logo",window.t("Logo"),window.t('Shown in the header, 32 pixels high, beside the name or instead of it (Settings, "Show the name beside the logo"). This one is for the dark theme, so use light lettering. A wide PNG with a clear background works best.'),Shown("for-dark",Shown("for-both","/site/logo.png")));
+    Part("logo-light",window.t("Logo for the light theme"),window.t("The same logo in dark lettering. Without it the light theme shows the one above on a dark ground."),Shown("for-light","/site/logo-light.png"));
   };
 });
 rtl.module("Admin_Settings",["System","JS","Web","Admin_List"],function () {
@@ -4293,7 +4298,7 @@ rtl.module("Admin_Settings",["System","JS","Web","Admin_List"],function () {
            else if (Boolean(R["error"])) {
             Said.textContent = window.t("The scanner could not check the test file: %s",R["words"])}
            else Said.textContent = window.t("The scanner did not catch the test file.");
-          if (Boolean(R["caught"]) && !Boolean(R["limits"])) Said.textContent = Said.textContent + " " + window.t("It does not report the files it stops reading at a limit, so those would count as clean: set AlertExceedsMax yes in clamd.conf.");
+          if (Boolean(R["caught"]) && !Boolean(R["limits"])) Said.textContent = Said.textContent + " " + window.t("The scanner does not report the files it stops reading at a limit, so those files would count as clean. Set AlertExceedsMax yes in clamd.conf.");
           await Show();
         } catch ($e) {
           pas.Admin_List.C.failed($e);
@@ -4332,7 +4337,7 @@ rtl.module("Admin_Settings",["System","JS","Web","Admin_List"],function () {
       D = await pas.Admin_List.C.get("/api/admin/search");
       Panel.replaceChildren(pas.Admin_List.C.el("h3","",window.t("Search index")));
       if (Boolean(D["cgi"])) {
-        Panel.appendChild(pas.Admin_List.C.el("p","hint",window.t("This program runs as CGI and keeps no index: the database search answers.")));
+        Panel.appendChild(pas.Admin_List.C.el("p","hint",window.t("This program runs as CGI and keeps no index. Searches use the database.")));
         return Result;
       };
       Parts = D["parts"];
@@ -4446,7 +4451,7 @@ rtl.module("Admin_Chat",["System","JS","Web","Admin_List"],function () {
       Topic["value"] = pas.Admin_List.Either(Channel["topic"],"");
       Topic["placeholder"] = window.t("What it is for");
       Policy = pas.Admin_List.C.el("select");
-      Choices = Array.of(Array.of("all",window.t("everyone posts")),Array.of("readonly",window.t("read only: some post, all reply")),Array.of("closed",window.t("closed: only some post or reply")));
+      Choices = Array.of(Array.of("all",window.t("everyone posts")),Array.of("readonly",window.t("read only: some post, all reply")),Array.of("closed",window.t("closed: only some members can post or reply")));
       for (var $l = 0, $end = Choices.length - 1; $l <= $end; $l++) {
         N = $l;
         O = pas.Admin_List.C.el("option","",Choices[N][1]);
@@ -4461,7 +4466,7 @@ rtl.module("Admin_Chat",["System","JS","Web","Admin_List"],function () {
       AsSent["checked"] = Boolean(Channel["as_sent"]);
       AsSentLabel = pas.Admin_List.C.el("label","aslabel","");
       AsSentLabel.append(AsSent," " + window.t("as sent"));
-      AsSentLabel.title = window.t("Messages stay as they were sent: nobody changes or deletes one, a moderator neither.");
+      AsSentLabel.title = window.t("Messages stay as they were sent: nobody can change or delete them, not even a moderator.");
       ArchivedLabel = pas.Admin_List.C.el("label","aslabel","");
       Archived = pas.Admin_List.C.el("input");
       Archived["type"] = "checkbox";
@@ -4649,7 +4654,7 @@ rtl.module("Admin_Chat",["System","JS","Web","Admin_List"],function () {
         if (Boolean(Channel["archived"])) {
           Head = window.t("#%s (archived)",Channel["slug"])}
          else Head = "#" + ("" + Channel["slug"]);
-        Channels.push(Row(Array.of(pas.JS.New(["node",pas.Admin_List.C.el("b","",Head)]),pas.JS.New(["text",People(Channel)]),pas.JS.New(["text",Count(Channel["messages"]),"dim",true]),pas.JS.New(["text",When(Channel["last"]),"dim",true]),pas.JS.New(["node",RemoveButton(window.t("Delete #%s for good?\n\nIts messages, threads and files go for everyone in it. This cannot be undone.",Channel["slug"]),pas.JS.New(["kind","channel","slug",Channel["slug"]]),Show)]))));
+        Channels.push(Row(Array.of(pas.JS.New(["node",pas.Admin_List.C.el("b","",Head)]),pas.JS.New(["text",People(Channel)]),pas.JS.New(["text",Count(Channel["messages"]),"dim",true]),pas.JS.New(["text",When(Channel["last"]),"dim",true]),pas.JS.New(["node",RemoveButton(window.t("Delete #%s permanently?\n\nIts messages, threads and files are deleted for everyone in it. This cannot be undone.",Channel["slug"]),pas.JS.New(["kind","channel","slug",Channel["slug"]]),Show)]))));
       };
       Talks = new Array();
       Given = List["conversations"];
@@ -4660,7 +4665,7 @@ rtl.module("Admin_Chat",["System","JS","Web","Admin_List"],function () {
         if (Boolean(Channel["locked"])) {
           Locked = window.t("locked")}
          else Locked = window.t("plain");
-        Talks.push(Row(Array.of(pas.JS.New(["node",pas.Admin_List.C.el("b","",window.t("%s and %s",Channel["a"],Channel["b"]))]),pas.JS.New(["text",Locked,"dim",true]),pas.JS.New(["text",Count(Channel["messages"]),"dim",true]),pas.JS.New(["text",When(Channel["last"]),"dim",true]),pas.JS.New(["node",RemoveButton(window.t("Delete the conversation between %s and %s for good?\n\nEvery message and file goes from both sides. This cannot be undone.",Channel["a"],Channel["b"]),pas.JS.New(["kind","conversation","a",Channel["a"],"b",Channel["b"]]),Show)]))));
+        Talks.push(Row(Array.of(pas.JS.New(["node",pas.Admin_List.C.el("b","",window.t("%s and %s",Channel["a"],Channel["b"]))]),pas.JS.New(["text",Locked,"dim",true]),pas.JS.New(["text",Count(Channel["messages"]),"dim",true]),pas.JS.New(["text",When(Channel["last"]),"dim",true]),pas.JS.New(["node",RemoveButton(window.t("Delete the conversation between %s and %s permanently?\n\nEvery message and file is deleted for both of them. This cannot be undone.",Channel["a"],Channel["b"]),pas.JS.New(["kind","conversation","a",Channel["a"],"b",Channel["b"]]),Show)]))));
       };
       if (Q !== "") {
         Empty = window.t("None match.")}
@@ -4679,7 +4684,7 @@ rtl.module("Admin_Chat",["System","JS","Web","Admin_List"],function () {
     Find["type"] = "search";
     Find["placeholder"] = window.t("Find a member or channel");
     Find.addEventListener("input",Fill);
-    Box.append(pas.Admin_List.C.el("p","hint",window.t("Who talks in private and how much. What they say does not come here.")),Find,Body);
+    Box.append(pas.Admin_List.C.el("p","hint",window.t("Who talks in private and how much. What they say is not shown here.")),Find,Body);
     First = Show();
     First.catch(pas.Admin_List.C["failed"]);
   };
@@ -5032,7 +5037,7 @@ rtl.module("Admin_Members",["System","JS","Web","Admin_List"],function () {
         Li = pas.Admin_List.C.el("li");
         B = pas.Admin_List.C.el("button","lv-link",A["ip"]);
         B["type"] = "button";
-        B.title = window.t("Its whole story under Address: score, blocks, requests");
+        B.title = window.t("All its details under Address: score, blocks, requests");
         B.addEventListener("click",function (E) {
           var Today = "";
           var Back = "";
@@ -5087,7 +5092,7 @@ rtl.module("Admin_Members",["System","JS","Web","Admin_List"],function () {
       async function Reopen() {
         var Result = undefined;
         pas.Admin_List.C.toast(await pas.Admin_List.C.post("/api/admin/member",pas.JS.New(["name",U["name"],"reopen","1"])));
-        pas.Admin_List.C.toast(window.t("It has no password now: make a password link for %s.",U["name"]));
+        pas.Admin_List.C.toast(window.t("The account has no password now. Make a password link for %s.",U["name"]));
         Again();
         return Result;
       };
@@ -5123,7 +5128,7 @@ rtl.module("Admin_Members",["System","JS","Web","Admin_List"],function () {
           });
         });
         Made = pas.Admin_List.C.el("div","lv-actions member-link");
-        Made.append(Shown,Copy,pas.Admin_List.C.el("p","hint",window.t("Give this link to %s. It sets a new password, works once and for a week. Private conversations locked with the old password stay closed.",U["name"])));
+        Made.append(Shown,Copy,pas.Admin_List.C.el("p","hint",window.t("Give this link to %s. It sets a new password. It works once, within a week. Private conversations locked with the old password stay closed.",U["name"])));
         Old = pas.Admin_List.C.$(".member-link",Holder);
         if (Boolean(Old)) {
           Old.replaceWith(Made)}
@@ -5142,7 +5147,7 @@ rtl.module("Admin_Members",["System","JS","Web","Admin_List"],function () {
       async function CloseAccount() {
         var Result = undefined;
         var Reason = undefined;
-        Reason = window.prompt(window.t("Close the account of %s? They are signed out for good; their address, password and profile are wiped, and what they wrote stays. Why? (kept with the account)",U["name"]),"");
+        Reason = window.prompt(window.t("Close the account of %s? They are signed out permanently. Their address, password and profile are deleted, and what they wrote stays. Why are you closing it? (The reason is kept with the account.)",U["name"]),"");
         if (!Boolean(Reason) || !Boolean(Reason.trim())) return Result;
         pas.Admin_List.C.toast(await pas.Admin_List.C.post("/api/admin/member",pas.JS.New(["name",U["name"],"close","1","reason",Reason.trim()])));
         Again();
@@ -5158,7 +5163,7 @@ rtl.module("Admin_Members",["System","JS","Web","Admin_List"],function () {
        else Joined = "";
       if (Boolean(U["seen"])) {
         Seen = pas.Admin_List.C.ago(U["seen"])}
-       else Seen = window.t("never back");
+       else Seen = window.t("has not come back");
       Facts = Array.of(Array.of(window.t("Joined"),Joined),Array.of(window.t("Last here"),Seen),Array.of(window.t("Messages"),pas.Admin_List.LocaleNumber(U["posts"])));
       if (Boolean(U["closed"])) {
         if (pas.Admin_List.Same(U["closed_by"],U["name"])) {
@@ -5267,7 +5272,7 @@ rtl.module("Admin_Members",["System","JS","Web","Admin_List"],function () {
       var Result = undefined;
       if (Boolean(U["seen"])) {
         Result = pas.Admin_List.C.ago(U["seen"])}
-       else Result = window.t("never back");
+       else Result = window.t("has not come back");
       return Result;
     }]));
     if (Can("view-member-addresses")) Columns = Columns.concat(Array.of(pas.JS.New(["key","addresses","title",window.t("Address"),"nosort",true,"wide",true,"cell",AddressesCell])));
@@ -5355,7 +5360,7 @@ rtl.module("AdminPage",["System"],function () {
         };
         B = pas.Admin_List.C.el("button","room");
         B["type"] = "button";
-        B.appendChild(pas.Admin_List.C.el("span","name",pas.Admin_List.Either(pas.Admin_List.Either(Caption,pas.JS.New(["Members",window.t("Members"),"Permissions",window.t("Permissions"),"Settings",window.t("Settings"),"Look",window.t("Look"),"Channels",window.t("Channels"),"Private",window.t("Private"),"Reports",window.t("Reports"),"Blocked",window.t("Blocked")])["" + Title]),Title)));
+        B.appendChild(pas.Admin_List.C.el("span","name",pas.Admin_List.Either(pas.Admin_List.Either(Caption,pas.JS.New(["Members",window.t("Members"),"Permissions",window.t("Permissions"),"Settings",window.t("Settings"),"Look",window.t("Appearance"),"Channels",window.t("Channels"),"Private",window.t("Private"),"Reports",window.t("Reports"),"Blocked",window.t("Blocked")])["" + Title]),Title)));
         Badge = pas.Admin_List.C.el("span","badge mention");
         Badge.hidden = true;
         B.appendChild(Badge);

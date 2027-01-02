@@ -72,7 +72,7 @@ var
 const
   BuiltIn: array[0..6, 0..2] of string = (
     ('admin', 'Runs the site; may do everything', 'site'),
-    ('moderator', 'Keeps the peace everywhere', 'site'),
+    ('moderator', 'Moderates the whole site', 'site'),
     ('bot', 'An account a program runs', 'site'),
     ('member', 'Everyone signed in', 'site'),
     ('guest', 'Anyone not signed in, and banned members', 'site'),

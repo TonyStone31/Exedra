@@ -12,6 +12,8 @@ interface
 
 uses JS, Web, app_helpers;
 
+// Whether the admin page has anything for this member.
+function MayAdmin: boolean;
 procedure RenderAccount;
 function JoinForm(Caption: JSValue): TEl;
 
@@ -31,7 +33,6 @@ procedure Reload; external name 'location.reload';
 
 // ---------------------------------------------------------------- account
 
-// Whether the admin page has anything for this member.
 function MayAdmin: boolean;
 const
   Rights: array[0..8] of string = ('view-admin', 'manage-permissions', 'manage-settings', 'manage-channels', 'manage-private',

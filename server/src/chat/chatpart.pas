@@ -161,7 +161,7 @@ begin
     '/' + IntToStr(Config.ReadInteger('irc', 'public_port', 6697)) + '</code>', '<b>', '</b>']), 'irc_user',
     Format(E(Say('Untick %sUse global user information%s and put %s in Nick name and User name.')), ['<b>', '</b>', '<b>' + E(Name) + '</b>']),
     'irc_login', Format(E(Say('Login method %sSASL (username + password)%s, and your password in Password.')), ['<b>', '</b>']),
-    'irc_identify', Format(E(Say('The button works when your client is set to open irc links (HexChat is).') + ' ' + Say('It connects you to read along.') +
+    'irc_identify', Format(E(Say('The button works when your client is set to open irc links (HexChat is).') + ' ' + Say('It connects you so that you can read the channels.') +
     ' ' + Say('To talk, sign in with %s, or set up the network as below so it signs you in every time.')), ['<code>/msg NickServ IDENTIFY password</code>']),
     'irc_register', Format(E(Say('A server password works where SASL does not: set your nick to your name and the server password to your password.') +
     ' ' + Say('No account yet?') + ' ' + Say('Connect, pick a nick and send %s, then open the link mailed to you.')), ['<code>/msg NickServ REGISTER password email</code>']),
@@ -345,7 +345,7 @@ initialization
   RegisterPermission('manage-channels', 'Change public channels', 'admin');
   RegisterPermission('chat-settings', 'Change the chat''s settings', 'admin');
   RegisterSettingsKeeper('Chat', 'chat-settings');
-  RegisterRole('chat-moderator', 'Keeps the peace in the chat', 'delete-any,pin,set-topic,invite,kick,mute,set-room-roles');
+  RegisterRole('chat-moderator', 'Moderates the chat', 'delete-any,pin,set-topic,invite,kick,mute,set-room-roles');
   RegisterRole('chat-admin', 'Runs the chat: its channels and its moderation',
     'delete-any,pin,set-topic,invite,kick,mute,set-room-roles,manage-channels,create-channel,post-readonly,chat-settings,view-admin');
   RegisterAdminSection('channels', 'Channels', 'manage-channels', 'settings');

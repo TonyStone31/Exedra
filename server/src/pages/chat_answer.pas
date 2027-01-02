@@ -127,7 +127,7 @@ var
     Strip.hidden := not Truthy(Re);
     if not Truthy(Re) then Exit;
     Area := TEl(TJSElement(Strip.parentNode).querySelector('textarea'));
-    Stop := IconButton('close', T('Do not answer it after all'));
+    Stop := IconButton('close', T('Cancel the answer'));
     Stop.addEventListener('click', TJSRawEventHandler(procedure(E: TJSEvent)
       begin
         Answer;

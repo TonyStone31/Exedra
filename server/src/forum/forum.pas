@@ -999,7 +999,7 @@ begin
   Id := Number(Field(R, 'post'));
   Topic := LockTopic(Me, IntValue('SELECT topic_id FROM forum_posts WHERE id = :p', [Id]));
   if (Topic.AuthorId <> Me.Id) and not Moderate(Me) then
-    Refuse(403, 'Only who started the topic says what solved it.');
+    Refuse(403, 'Only the member who started the topic can mark what solved it.');
   if Topic.Locked and not Moderate(Me) then
     Refuse(403, 'This topic is closed.');
   if Topic.Hidden or (Id = Topic.FirstPostId) or (IntValue('SELECT COUNT(*) FROM forum_posts WHERE id = :p AND topic_id = :t AND hidden = 0', [Id, Topic.Id]) = 0) then
@@ -1471,7 +1471,7 @@ initialization
   RegisterSettingsKeeper('Forum', 'forum-settings');
   RegisterPermission('forum-members', 'Read member forum boards', 'member');
   RegisterPermission('forum-staff', 'Read staff forum boards', 'moderator,admin');
-  RegisterRole('forum-moderator', 'Keeps the peace in the forum', 'forum-moderate,forum-staff');
+  RegisterRole('forum-moderator', 'Moderates the forum', 'forum-moderate,forum-staff');
   RegisterRole('forum-admin', 'Runs the forum: its boards and its moderation', 'forum-moderate,forum-staff,forum-boards,forum-settings,view-admin');
   RegisterAdminSection('forum', 'Forum boards', 'forum-boards');
   RegisterBodyLimit('/api/forum/*', 196608);

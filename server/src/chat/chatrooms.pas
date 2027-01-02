@@ -180,13 +180,13 @@ begin
   else if IsMuted(Me.Id, Room.Id) then
     Result := Say('You are muted in this channel for now.')
   else if not RoomCan(Me, 'post', Room) then
-    Result := Say('Posting is not open to you here.')
+    Result := Say('You are not allowed to post here.')
   else if (Room.Policy = 'closed') and not RoomCan(Me, 'post-readonly', Room) then
-    Result := Say('Only some members write in this channel.')
+    Result := Say('Only some members can write in this channel.')
   else if (Room.Policy = 'readonly') and not RoomCan(Me, 'post-readonly', Room) then
     Result := Say('This channel is read only. Reply in a thread instead.')
   else if (Room.Policy = 'owner') and (Room.OwnerId <> Me.Id) then
-    Result := Say('Only its owner posts here. Reply in a thread instead.');
+    Result := Say('Only the channel''s owner can post here. Reply in a thread instead.');
 end;
 
 procedure Follow(UserId, RoomId: integer);
@@ -448,15 +448,15 @@ begin
   Slug := LowerCase(Trim(ARequest.ContentFields.Values['slug']));
   IsPrivate := ARequest.ContentFields.Values['private'] = '1';
   if IsPrivate and not Can(Me, 'create-private') then
-    SendText(AResponse, 403, 'Private channels are not open to you here.')
+    SendText(AResponse, 403, 'You are not allowed to open private channels here.')
   else if not IsPrivate and not Can(Me, 'create-channel') then
-    SendText(AResponse, 403, 'Only some members open public channels here. Try a private channel.')
+    SendText(AResponse, 403, 'Only some members can open public channels here. Try a private channel.')
   else if not ValidSlug(Slug) then
     SendText(AResponse, 400, 'A channel name is 2 to 40 lowercase letters, digits or hyphens.')
   else if IntValue('SELECT COUNT(*) FROM rooms WHERE slug = :s', [Slug]) > 0 then
     SendText(AResponse, 409, 'That name is taken.')
   else if IsPrivate and (IntValue('SELECT COUNT(*) FROM rooms WHERE owner_id = :u AND private = 1', [Me.Id]) >= SettingInt('private_rooms_each', 20)) then
-    SendText(AResponse, 400, 'You have opened as many private channels as a member can here.')
+    SendText(AResponse, 400, 'You have reached the limit of private channels for one member.')
   else
   begin
     Id := CreateRoom(Slug, 'channel', Slug, ARequest.ContentFields.Values['topic'], Me.Id, 'all', IsPrivate);
@@ -583,7 +583,7 @@ begin
   Room := FindRoom(ARequest.ContentFields.Values['room']);
   if not CanRead(Me, Room) or not RoomCan(Me, 'set-topic', Room) or (Room.Bridge <> '') then
   begin
-    SendText(AResponse, 403, 'Only the channel''s owner or a moderator changes its topic.');
+    SendText(AResponse, 403, 'Only the channel''s owner or a moderator can change its topic.');
     Exit;
   end;
   Exec('UPDATE rooms SET topic = :t WHERE id = :r',

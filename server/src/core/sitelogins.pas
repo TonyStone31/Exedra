@@ -251,7 +251,7 @@ begin
   Token := TakeGrant(ARequest.ContentFields.Values['code'], ARequest.ContentFields.Values['state']);
   if Token = '' then
   begin
-    SendText(AResponse, 404, 'That sign-in is not waiting here, or was taken already.');
+    SendText(AResponse, 404, 'That sign-in is no longer open, or was already used.');
   end
   else
     SendJSON(AResponse, TJSONObject.Create(['token', Token]));
@@ -333,7 +333,7 @@ begin
   SendPage(AResponse, PartPage(ARequest, CurrentMember(ARequest), Say('Sign in a program'), '<section class="signin"><h1>' +
     E(Say('Sign in a program')) + '</h1><p>' + Format(E(Say('The program %s on this computer asks to sign in as %s.')),
     ['<b>' + E(Name) + '</b> (127.0.0.1:' + E(Port) + ')', '<b>' + E(MemberById(UserId).Name) + '</b>']) + '</p><p>' +
-    E(Say('Allow it only if you started this from that program just now. It will be able to do here what you can.')) +
+    E(Say('Allow this only if you just started the sign-in from that program. The program will be able to do everything here that you can do.')) +
     '</p><form class="appask" method="post" action="/signin-app"><button class="primary" name="answer" value="allow">' + E(Say('Allow')) +
     '</button> <button name="answer" value="cancel">' + E(Say('Cancel')) + '</button></form></section>'));
 end;
@@ -349,13 +349,13 @@ begin
   CheckConnection;
   if FromAnotherSite(ARequest) then
   begin
-    SendText(AResponse, 403, Say('Press it on this site.'));
+    SendText(AResponse, 403, Say('Press the button on a page of this site.'));
     Exit;
   end;
   AppWaiting(ARequest, Name, Port, State);
   UserId := TakeAppAsk(ARequest.CookieFields.Values['oauthask']);
   if (Port = '') or (UserId = 0) then
-    SendText(AResponse, 410, Say('That sign-in is not waiting here any more. Start it again from the program.'))
+    SendText(AResponse, 410, Say('That sign-in is no longer open. Start it again from the program.'))
   else if ARequest.ContentFields.Values['answer'] = 'allow' then
     SeeOther(AResponse, AppReturn(ARequest, 'grant=' + NewGrant(NewSession(UserId, 'app', Name, AppSessionDays), State)))
   else
@@ -615,7 +615,7 @@ begin
   if not NeedMember(ARequest, AResponse, Me) then
     Exit;
   if (VarToStr(Value('SELECT auth_hash FROM users WHERE id = :u', [Me.Id])) = '') and (IntValue('SELECT COUNT(*) FROM logins WHERE user_id = :u', [Me.Id]) <= 1) then
-    SendText(AResponse, 409, 'That is your only way in. Set a password first.')
+    SendText(AResponse, 409, 'This is your only way to sign in. Set a password first.')
   else
   begin
     Exec('DELETE FROM logins WHERE user_id = :u AND provider = :p',

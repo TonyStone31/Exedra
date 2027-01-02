@@ -30,6 +30,33 @@ type
     function TakeKey: TBytes;
   end;
 
+  TAccountChange = class;
+  TAccountChangeDone = procedure(Change: TAccountChange) of object;
+
+  { Another password or email address for an account, shown to be the
+    member's own by the current password.  The private key stays the same
+    and is wrapped again, so locked conversations stay readable. }
+  TAccountChange = class(TComponent)
+  private
+    Target: TApiTarget;
+    MemberName, Current, Password, Email, Wrapped: string;
+    Done: TAccountChangeDone;
+    PrivateKey: TBytes;
+    procedure SaltDone(Job: TApiJob);
+    procedure Changed(Job: TApiJob);
+    procedure Finish(const Words: string);
+  public
+    Error: string;
+    { The server's words after a changed address. }
+    Answer: string;
+    { After a changed password: every sign-in ended, and this is the new one. }
+    NewToken: string;
+    destructor Destroy; override;
+    procedure ChangePassword(const ATarget: TApiTarget; const AName, ACurrent, APassword, AWrapped: string; ADone: TAccountChangeDone);
+    procedure ChangeEmail(const ATarget: TApiTarget; const AName, ACurrent, AEmail: string; ADone: TAccountChangeDone);
+    function TakeKey: TBytes;
+  end;
+
 implementation
 
 uses
@@ -125,6 +152,129 @@ end;
 procedure TAccountKeySetup.KeysDone(Job: TApiJob);
 begin
   Finish(Job.Error);
+end;
+
+destructor TAccountChange.Destroy;
+begin
+  ApiCancelReceiver(Self);
+  WipeText(Current);
+  WipeText(Password);
+  WipeBytes(PrivateKey);
+  inherited Destroy;
+end;
+
+procedure TAccountChange.ChangePassword(const ATarget: TApiTarget; const AName, ACurrent, APassword, AWrapped: string; ADone: TAccountChangeDone);
+begin
+  Target := ATarget;
+  MemberName := AName;
+  Current := ACurrent;
+  Password := APassword;
+  Wrapped := AWrapped;
+  Done := ADone;
+  ApiGetTargetAsync(Target, '/api/auth-name?' + Query(['name', MemberName]), @SaltDone);
+end;
+
+procedure TAccountChange.ChangeEmail(const ATarget: TApiTarget; const AName, ACurrent, AEmail: string; ADone: TAccountChangeDone);
+begin
+  Target := ATarget;
+  MemberName := AName;
+  Current := ACurrent;
+  Email := AEmail;
+  Done := ADone;
+  ApiGetTargetAsync(Target, '/api/auth-name?' + Query(['name', MemberName]), @SaltDone);
+end;
+
+procedure TAccountChange.Finish(const Words: string);
+begin
+  Error := Words;
+  WipeText(Current);
+  WipeText(Password);
+  if Error <> '' then WipeBytes(PrivateKey);
+  if Assigned(Done) then Done(Self);
+end;
+
+function TAccountChange.TakeKey: TBytes;
+begin
+  Result := PrivateKey;
+  PrivateKey := nil;
+end;
+
+procedure TAccountChange.SaltDone(Job: TApiJob);
+var
+  Salt, Auth, NewAuth, Pub, Iv: string;
+  Wrap, NewWrap, Sealed: TBytes;
+  Found: TJSONObject;
+begin
+  try
+    try
+      Found := Job.ObjectJSON;
+      try
+        Salt := Found.Get('name', MemberName);
+      finally
+        Found.Free;
+      end;
+      PasswordKeys(Salt, Current, Auth, Wrap);
+      if Password = '' then
+      begin
+        ApiPostTargetAsync(Target, '/api/email', ['email', Email, 'current', Auth], @Changed);
+        Exit;
+      end;
+      Pub := '';
+      if Wrapped <> '' then
+      try
+        PrivateKey := Unwrap(Wrapped, Wrap);
+      except
+        raise Exception.Create('That is not the password of this account.');
+      end;
+      PasswordKeys(Salt, Password, NewAuth, NewWrap);
+      if Wrapped <> '' then
+      begin
+        Sealed := SealBytes(NewWrap, PrivateKey, Iv);
+        Wrapped := Iv + '.' + Base64Of(Sealed);
+      end
+      else
+        NewAccountKeys(NewWrap, PrivateKey, Pub, Wrapped);
+      ApiPostTargetAsync(Target, '/api/password', ['current', Auth, 'auth', NewAuth, 'pub', Pub, 'wrapped', Wrapped, 'app', 'Exedra desktop'], @Changed);
+    except
+      on E: Exception do Finish(E.Message);
+    end;
+  finally
+    WipeText(Current);
+    WipeText(Password);
+    WipeText(Auth);
+    WipeText(NewAuth);
+    WipeBytes(Wrap);
+    WipeBytes(NewWrap);
+  end;
+end;
+
+procedure TAccountChange.Changed(Job: TApiJob);
+var
+  Found: TJSONObject;
+begin
+  if Job.Error <> '' then
+  begin
+    Finish(Job.Error);
+    Exit;
+  end;
+  try
+    if PrivateKey = nil then
+      Answer := Job.Answer
+    else
+    begin
+      Found := Job.ObjectJSON;
+      try
+        NewToken := Found.Get('token', '');
+      finally
+        Found.Free;
+      end;
+      if NewToken = '' then
+        raise Exception.Create('The password is changed. Sign in again with the new one.');
+    end;
+    Finish('');
+  except
+    on E: Exception do Finish(E.Message);
+  end;
 end;
 
 end.

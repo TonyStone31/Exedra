@@ -215,7 +215,7 @@ begin
     Exit;
   if FromAnotherSite(ARequest) then
   begin
-    SendText(AResponse, 403, 'Press it on this site.');
+    SendText(AResponse, 403, 'Press the button on a page of this site.');
     Exit;
   end;
   Kind := ARequest.ContentFields.Values['seen'];

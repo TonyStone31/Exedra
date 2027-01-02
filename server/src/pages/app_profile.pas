@@ -203,7 +203,7 @@ var
     Fields: TJSObject;
   begin
     E.preventDefault;
-    if not window.confirm(T('Close your account for good?')) then Exit;
+    if not window.confirm(T('Close your account permanently?')) then Exit;
     try
       Fields := new(['anonymous', OneOrZero(Anonymous.checked)]);
       if Truthy(Me.password) then Fields['current'] := await(JSValue, Keys.passwordProof(Me.name, Proof.value))
@@ -224,7 +224,7 @@ begin
   Box := El('details', 'leave');
   Box.appendChild(El('summary', '', T('Close this account')));
   Named := not Same(Me.closedNames, 'anonymous');
-  Words := T('Closing your account signs you out everywhere, for good. Your email address, password, picture and profile are wiped, and nobody else can take your name.') + ' ';
+  Words := T('Closing your account signs you out everywhere, permanently. Your email address, password, picture and profile are deleted, and nobody else can take your name.') + ' ';
   if Named then Words := Words + T('What you wrote here stays, under your name unless you tick the box.')
   else Words := Words + T('What you wrote here stays, shown as written by "Former member".');
   Words := Words + ' ' + T('Where others quoted or mentioned you, your name stays as they typed it. Only an admin can open a closed account again.');

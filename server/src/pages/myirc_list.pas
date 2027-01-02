@@ -1,8 +1,8 @@
 unit myirc_list;
 
 { My IRC in the chat's left column: its networks and their windows, what is
-  unread in them, and the menu of each.  A group like the others there, which
-  chat_sidebar asks to draw itself. }
+  unread in them, and the menu of each.  A tab of its own there, whose list
+  chat_sidebar asks for. }
 
 {$mode objfpc}
 {$modeswitch externalclass}
@@ -13,9 +13,9 @@ interface
 
 uses JS, Web, chat_shared, myirc_shared;
 
-// Draws the group into Nav, narrowed to the words typed, and says how many
-// mentions and private messages wait in it.
-function DrawGroup(Nav: TEl; const Words: string): NativeInt;
+// Draws the list into Nav, narrowed to the words typed, and says how many
+// mentions and private messages wait in it; -1 while it is not known.
+function DrawList(Nav: TEl; const Words: string): NativeInt;
 procedure KeepLogin(N: TNetwork);
 // The left column drawn again a moment later, once for many changes.
 procedure ListSoon;
@@ -25,9 +25,6 @@ function ShownName(B: TBuffer; N: TNetwork): string;
 implementation
 
 uses chat_sidebar, myirc_main, myirc_forms;
-
-const
-  GROUP = 'myirc';
 
 var
   Timer: NativeInt = 0;
@@ -84,8 +81,8 @@ end;
 
 procedure ForgetLogin(N: TNetwork);
 begin
-  if not Confirm(T('Stop logging in to %s by itself? You then log in with your password after each connect.', N.name)) then Exit;
-  Change('login/forget', new(['id', N.id]), T('The certificate is gone. This site no longer logs in to %s for you.', N.name));
+  if not Confirm(T('Stop logging in to %s automatically? You will then log in with your password each time you connect.', N.name)) then Exit;
+  Change('login/forget', new(['id', N.id]), T('The certificate is deleted. This site no longer logs in to %s for you.', N.name));
 end;
 
 function WindowItems(B: TBuffer; N: TNetwork): TJSArray;
@@ -98,7 +95,7 @@ begin
   begin
     if N.active then Items.push(Item(T('Disconnect'), procedure begin SetActive(N, False); end, 'close'))
     else Items.push(Item(T('Connect'), procedure begin SetActive(N, True); end, 'beam'));
-    if N.certificate then Items.push(Item(T('Stop logging in by itself'), procedure begin ForgetLogin(N); end, 'lock'))
+    if N.certificate then Items.push(Item(T('Stop logging in automatically'), procedure begin ForgetLogin(N); end, 'lock'))
     else if (N.state = 'on') and (N.account <> '') then
       Items.push(Item(T('Stay logged in without a password'), procedure begin KeepLogin(N); end, 'lock'));
     Items.push(Item(T('Join a channel'), procedure begin JoinForm(N); end, 'plus'));
@@ -126,11 +123,40 @@ begin
   if N > 99 then Result := '99+' else Result := Txt(N);
 end;
 
+function NetKey(N: TNetwork): string;
+begin
+  Result := 'irc-' + Txt(N.id);
+end;
+
+// The network's own robots, which answer a command: nobody is waiting there.
+function IsService(B: TBuffer): boolean;
+begin
+  Result := (B.kind = 'query') and TJSRegexp.new('^(nick|chan|sasl|memo|host|group|bot|oper|help|info|stat|alis)serv$|^alis$', 'i').test(B.name);
+end;
+
+// How much in a window is for the member: everything in a private
+// conversation, the mentions anywhere else.
+function ForMe(B: TBuffer): NativeInt;
+begin
+  Result := B.mentions;
+  if IsService(B) then Result := 0
+  else if B.kind = 'query' then Result := B.unread;
+end;
+
+// A network's state: green while connected, amber while it is being tried.
+function Dot(N: TNetwork): TEl;
+begin
+  Result := El('span', 'dot ' + StateDot(N));
+  Result.title := StateWords(N);
+  Result.setAttribute('role', 'img');
+  Result.setAttribute('aria-label', StateWords(N));
+end;
+
 function WindowRow(B: TBuffer; N: TNetwork): TEl;
 var
   Name, Sign: string;
   Waiting: NativeInt;
-  More, Badge: TEl;
+  More, Add, Badge: TEl;
   Here: boolean;
 begin
   Result := TEl(TJSObject(Link(WindowUrl(B.id), 'room')));
@@ -142,8 +168,10 @@ begin
   Sign := '';
   if B.kind = 'server' then
   begin
-    Name := T('Server');
-    Sign := '*';
+    // the network itself, which its channels are under
+    Name := N.name;
+    Result.classList.add('ircnet');
+    Result.title := T('Open the server window');
   end
   else if B.kind = 'channel' then
   begin
@@ -154,15 +182,16 @@ begin
       Name := TJSString(Name).slice(1);
     end;
   end;
-  if B.kind = 'query' then Result.appendChild(Avatar(Name, '', 'tiny')) else Result.appendChild(El('span', 'sigil', Sign));
+  if B.kind = 'server' then Result.appendChild(FoldButton('', NetKey(N)))
+  else if B.kind = 'query' then Result.appendChild(Avatar(Name, '', 'tiny'))
+  else Result.appendChild(El('span', 'sigil', Sign));
   Result.appendChild(El('bdi', 'name', Name));
+  if B.kind = 'server' then Result.appendChild(Dot(N));
   if B.problem <> '' then Result.title := B.problem;
   // what is open and looked at is read; a muted one keeps quiet
   if not B.muted and not (Here and Visible) then
   begin
-    Waiting := B.mentions;
-    // everything in a private conversation is for the member
-    if B.kind = 'query' then Waiting := B.unread;
+    Waiting := ForMe(B);
     if B.unread > 0 then Result.classList.add('unread');
     if Waiting > 0 then
     begin
@@ -186,92 +215,120 @@ begin
       PopMenu(More, WindowItems(B, N));
     end);
   Result.appendChild(More);
-end;
-
-// A network's state: green while connected, amber while it is being tried.
-function Dot(N: TNetwork): TEl;
-begin
-  Result := El('span', 'dot ' + StateDot(N));
-  Result.title := StateWords(N);
-  Result.setAttribute('role', 'img');
-  Result.setAttribute('aria-label', StateWords(N));
-end;
-
-// What can be added: a channel on each network, and a network.
-function AddItems: TJSArray;
-var
-  Items: TJSArray;
-  N: TNetwork;
-
-  procedure Join(N: TNetwork);
-  begin
-    Items.push(Item(T('Join a channel on %s', N.name), procedure begin JoinForm(N); end, 'plus'));
-  end;
-
-begin
-  Items := TJSArray.new;
-  for N in Data.networks do Join(N);
-  if Length(Data.networks) < Data.nets_max then
-    Items.push(Item(T('Add a network'), procedure begin NetworkForm(nil); end, 'plus'));
-  Result := Items;
-end;
-
-function Head(Waiting: NativeInt): TEl;
-var
-  Badge, Add: TEl;
-begin
-  Result := TEl(GroupHead(T('My IRC'), GROUP));
-  if Length(Data.networks) = 1 then Result.appendChild(Dot(Data.networks[0]));
-  if GroupFolded(GROUP) and (Waiting > 0) then
-  begin
-    Badge := El('span', 'badge mention', Number(Waiting));
-    Badge.title := T('Mentions and private messages');
-    Result.appendChild(Badge);
-  end;
-  if AddItems.length = 0 then Exit;
-  Add := IconBtn('plus', T('Join a channel or add a network'), 'small');
-  Hear(Add, 'click', procedure(E: TJSEvent) begin PopMenu(Add, AddItems); end);
+  if B.kind <> 'server' then Exit;
+  Add := IconBtn('plus', T('Join a channel on %s', N.name), 'small');
+  Hear(Add, 'click', procedure(E: TJSEvent)
+    begin
+      E.preventDefault;
+      E.stopPropagation;
+      JoinForm(N);
+    end);
   Result.appendChild(Add);
 end;
 
-function DrawGroup(Nav: TEl; const Words: string): NativeInt;
+function DrawList(Nav: TEl; const Words: string): NativeInt;
 var
-  Rows: TJSDocumentFragment;
   N: TNetwork;
   B: TBuffer;
-  Line: TEl;
-  Here, Named, Folded: boolean;
+  Row, Badge: TEl;
+  Folded: boolean;
+  Unseen: NativeInt;    // under what is folded
+
+  function Here(B: TBuffer): boolean;
+  begin
+    Result := (Cur <> nil) and (Cur.id = B.id);
+  end;
+
+  function Quiet(B: TBuffer): boolean;
+  begin
+    Result := B.muted or Here(B) and Visible;
+  end;
+
+  function Fits(B: TBuffer): boolean;
+  begin
+    Result := (Words = '') or TJSString(TJSString(ShownName(B, N)).toLowerCase).includes(Words);
+  end;
+
+  procedure AddBadge(Row: TEl; Count: NativeInt; const Cls, Title: string);
+  begin
+    if Count = 0 then Exit;
+    Badge := El('span', 'badge' + Cls, Number(Count));
+    Badge.title := Title;
+    Row.querySelector('.rowmenu, .groupfold').before(Badge);
+  end;
+
+  // People the member writes with, and the network's services, each under a
+  // heading of their own.
+  procedure Queries(Services: boolean; const Title, Key: string);
+  var
+    Q: TBuffer;
+    Head: TEl;
+    Closed: boolean;
+    Count: NativeInt;
+  begin
+    Head := nil;
+    Count := 0;
+    Closed := (Words = '') and GroupFolded(Key, Services);
+    for Q in N.buffers do
+    begin
+      if (Q.kind <> 'query') or (IsService(Q) <> Services) or not Fits(Q) then Continue;
+      if Head = nil then
+      begin
+        Head := TEl(GroupHead(Title, Key, Services));
+        Head.classList.add('ircsub');
+        Nav.appendChild(Head);
+      end;
+      if Closed and not Quiet(Q) then Count := Count + Q.unread;
+      if not Closed or Here(Q) then Nav.appendChild(WindowRow(Q, N));
+    end;
+    if Count = 0 then Exit;
+    Badge := El('span', 'badge', Number(Count));
+    if not Services then Badge.classList.add('mention');
+    Badge.title := TN(Count, '%d unread message', '%d unread messages');
+    Head.appendChild(Badge);
+  end;
+
 begin
+  if Data = nil then Exit(-1);
   Result := 0;
-  if Data = nil then Exit;
-  Folded := GroupFolded(GROUP);
-  Rows := document.createDocumentFragment;
   for N in Data.networks do
   begin
-    Named := Length(Data.networks) = 1;
+    Folded := (Words = '') and GroupFolded(NetKey(N));
+    Unseen := 0;
     for B in N.buffers do
-    begin
-      Here := (Cur <> nil) and (Cur.id = B.id);
-      if not B.muted and not (Here and Visible) then
-        if B.kind = 'query' then Result := Result + B.unread else Result := Result + B.mentions;
-      // folded, only the window shown is listed; words typed look in all of them
-      if Words <> '' then
+      if not Quiet(B) then
       begin
-        if not TJSString(TJSString(B.name).toLowerCase).includes(Words) then Continue;
-      end
-      else if Folded and not Here then Continue;
-      if not Named then
-      begin
-        Line := El('div', 'ircnet');
-        Line.append(El('bdi', '', N.name), Dot(N));
-        Rows.appendChild(Line);
-        Named := True;
+        Result := Result + ForMe(B);
+        if Folded and (B.kind <> 'server') then Unseen := Unseen + ForMe(B);
       end;
-      Rows.appendChild(WindowRow(B, N));
+    // words typed: the network is named over what they find in it
+    Row := nil;
+    for B in N.buffers do
+      if Fits(B) then Row := Nav;
+    if Row = nil then Continue;
+    Row := nil;
+    for B in N.buffers do
+      if B.kind = 'server' then Row := WindowRow(B, N);
+    if Row <> nil then
+    begin
+      AddBadge(Row, Unseen, ' mention', T('Mentions and private messages'));
+      Nav.appendChild(Row);
     end;
+    for B in N.buffers do
+      if (B.kind = 'channel') and Fits(B) and (not Folded or Here(B)) then Nav.appendChild(WindowRow(B, N));
+    if Folded then
+    begin
+      for B in N.buffers do
+        if (B.kind = 'query') and Here(B) then Nav.appendChild(WindowRow(B, N));
+      Continue;
+    end;
+    Queries(False, T('Private'), NetKey(N) + '-private');
+    Queries(True, T('Services'), NetKey(N) + '-services');
   end;
-  Nav.appendChild(Head(Result));
-  Nav.appendChild(Rows);
+  if (Words <> '') or (Length(Data.networks) >= Data.nets_max) then Exit;
+  Row := Button('small-link ircaddnet', '', procedure begin NetworkForm(nil); end);
+  Row.append(TEl(Icon('plus')), El('span', '', T('Add a network')));
+  Nav.appendChild(Row);
 end;
 
 procedure ListSoon;

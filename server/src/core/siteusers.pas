@@ -174,7 +174,7 @@ uses
   SiteDb, SiteSql, SiteMarkup, SiteRoles, SiteBell, SiteGuardRules, SiteWords;
 
 const
-  NameRule = 'A name is 2 to 24 letters, digits, - _ or a dot inside.';
+  NameRule = 'A name has 2 to 24 characters: letters, digits, - and _, and dots that are not at the start or the end.';
   SessionDays = 30;
   ArgonIterations = 2;
   ArgonMemoryKB = 19456;
@@ -1009,11 +1009,11 @@ begin
     SendMail(Email, 'Confirm your address for ' + Setting('name', 'Exedra'),
       'Hello ' + Who + ','#10#10 + 'Someone, hopefully you, made the account ' + Who + ' at ' + Setting('url', '') + ' with this address.' +
       ' Open this link to confirm it, and you can talk there:'#10#10 + Link +
-      'The link works for two days. If it was not you, do nothing: the account stays unable to post.'#10)
+      'The link works for two days. If this was not you, do nothing: the account will not be able to post.'#10)
   else
     SendMail(Email, 'Confirm your new address for ' + Setting('name', 'Exedra'),
       'Hello ' + Who + ','#10#10 + 'Someone, hopefully you, asked to use this address for the account ' + Who + ' at ' + Setting('url', '') +
-      '.' + ' Open this link to confirm it:'#10#10 + Link + 'The link works for two days. If it was not you, do nothing: the account keeps the address it has.'#10);
+      '.' + ' Open this link to confirm it:'#10#10 + Link + 'The link works for two days. If this was not you, do nothing: the account keeps the address it has.'#10);
 end;
 
 { GET /verify/:token  the link from that mail }
@@ -1032,7 +1032,7 @@ begin
   NewEmail := VarToStr(Value('SELECT email FROM email_checks WHERE token_hash = :t', [Sha256Hex(ARequest.RouteParams['token'])]));
   if Id = 0 then
   begin
-    SendText(AResponse, 410, 'That link has run out or was used already. Sign in and ask for a new one.');
+    SendText(AResponse, 410, 'That link has expired or was already used. Sign in and ask for a new one.');
   end
   else
   begin
@@ -1040,7 +1040,7 @@ begin
     if NewEmail = '' then
       NewEmail := VarToStr(Value('SELECT email FROM users WHERE id = :u', [Id]));
     if NewEmail = '' then
-      SendText(AResponse, 410, 'That link has run out or was used already. Sign in and ask for a new one.')
+      SendText(AResponse, 410, 'That link has expired or was already used. Sign in and ask for a new one.')
     else if EmailTaken(NewEmail, Id) then
       SendText(AResponse, 409, 'Another account uses that address.')
     else
@@ -1080,7 +1080,7 @@ begin
   else if IntValue('SELECT verified FROM users WHERE id = :u', [Me.Id]) = 1 then
     SendText(AResponse, 200, 'Your address is confirmed already.')
   else if TooManyTries(ClientIp(ARequest), 'verify', 3, 60) then
-    SendText(AResponse, 429, 'Three links an hour is the most. Look in your spam folder too.')
+    SendText(AResponse, 429, 'You can ask for at most three links an hour. Look in your spam folder too.')
   else if (Email <> '') and not ValidEmail(Email) then
     SendText(AResponse, 400, 'That does not look like an email address.')
   else if (Email <> '') and EmailTaken(Email, Me.Id) then
@@ -1095,9 +1095,9 @@ begin
     end;
     NoteTry(ClientIp(ARequest), 'verify');
     if SendAddressCheck(Me.Id) then
-      SendText(AResponse, 200, 'Sent. Open the link in it to confirm.')
+      SendText(AResponse, 200, 'The mail is sent. Open the link in it to confirm your address.')
     else
-      SendText(AResponse, 429, 'Three links an hour is the most. Look in your spam folder too.');
+      SendText(AResponse, 429, 'You can ask for at most three links an hour. Look in your spam folder too.');
   end;
 end;
 
@@ -1138,7 +1138,7 @@ begin
     Exit;
   Email := LowerCase(Trim(ARequest.ContentFields.Values['email']));
   if MailReady and TooManyTries(ClientIp(ARequest), 'verify', 3, 60) then
-    SendText(AResponse, 429, 'Three links an hour is the most. Look in your spam folder too.')
+    SendText(AResponse, 429, 'You can ask for at most three links an hour. Look in your spam folder too.')
   else if (MailReady or (Email <> '')) and not ValidEmail(Email) then
     SendText(AResponse, 400, 'That does not look like an email address.')
   else if not OwnPassword(ARequest, AResponse, Me.Id) then
@@ -1154,9 +1154,9 @@ begin
     Exec('DELETE FROM email_checks WHERE user_id = :u', [Me.Id]);
     NoteTry(ClientIp(ARequest), 'verify');
     if SendAddressCheck(Me.Id, Email) then
-      SendText(AResponse, 200, 'Sent. Open the link in it, and your account uses the new address.')
+      SendText(AResponse, 200, 'The mail is sent. Open the link in it, and your account will use the new address.')
     else
-      SendText(AResponse, 429, 'Three links an hour is the most. Look in your spam folder too.');
+      SendText(AResponse, 429, 'You can ask for at most three links an hour. Look in your spam folder too.');
   end
   else
   begin
@@ -1204,7 +1204,7 @@ begin
     Wrapped := Values['wrapped'];
   end;
   if Setting('registration', 'open') <> 'open' then
-    SendText(AResponse, 403, 'New accounts are closed here for now.')
+    SendText(AResponse, 403, 'You cannot make a new account here for now.')
   else if TooManySignups(ClientIp(ARequest)) then
     SendText(AResponse, 429, 'Too many new accounts from here. Try again later.')
   else if not (IsHex(Auth, 64) and IsBase64(Pub, 400) and IsBase64(Wrapped, 600)) then
@@ -1471,7 +1471,7 @@ begin
   Opened := StrToInt64Def(ARequest.ContentFields.Values['opened'], 999999);
   if TooManyTries(ClientIp(ARequest), 'forgot', 3, 60) then
   begin
-    SendText(AResponse, 429, 'Three links an hour is the most. Look in your spam folder too.');
+    SendText(AResponse, 429, 'You can ask for at most three links an hour. Look in your spam folder too.');
     Exit;
   end;
   NoteTry(ClientIp(ARequest), 'forgot');
@@ -1493,8 +1493,7 @@ begin
     SendMail(Email, 'A new password for ' + Setting('name', 'Exedra'),
       'Hello ' + Who + ','#10#10 + 'Someone, hopefully you, asked for a new password for ' + Who + ' at ' + Setting('url', '') + '.' +
       ' Open this link to set one:'#10#10 + Setting('url', '') + '/password/' + Link + #10#10 +
-      'The link works for two hours and once. Private conversations you locked with the old password' +
-      ' stay closed. If it was not you, do nothing: your password stays as it is.'#10);
+      'The link works once, within two hours. Private conversations you locked with the old password stay closed. If this was not you, do nothing: your password stays as it is.'#10);
   end;
   SendText(AResponse, 200, 'If that name or address has an account with a confirmed address, a link is on' + ' its way. Look in your spam folder too.');
 end;
@@ -1558,7 +1557,7 @@ begin
     SaltName := PasswordLinkName(Token);
   if Id = 0 then
   begin
-    SendText(AResponse, 410, 'That link has run out or was used already. Ask for a new one.');
+    SendText(AResponse, 410, 'That link has expired or was already used. Ask for a new one.');
     Exit;
   end;
   if not (ValidRenameName(SaltName) and IsHex(Auth, 64) and IsBase64(Pub, 400) and IsBase64(Wrapped, 600)) then
@@ -1573,7 +1572,7 @@ begin
     if IntValue('SELECT user_id FROM password_links WHERE token_hash = :t AND expires > NOW() FOR UPDATE', [Sha256Hex(Token)]) <> Id then
     begin
       Exec('ROLLBACK', []);
-      SendText(AResponse, 410, 'That link has run out or was used already. Ask for a new one.');
+      SendText(AResponse, 410, 'That link has expired or was already used. Ask for a new one.');
       Exit;
     end;
     Exec('UPDATE users SET auth_hash = :h, public_key = :p, wrapped_key = :w, auth_name = :a WHERE id = :u',
@@ -1636,7 +1635,7 @@ begin
     Exit;
   // with no password to ask for, the name typed out shows it is meant
   if (VarToStr(Value('SELECT auth_hash FROM users WHERE id = :u', [Me.Id])) = '') and (ARequest.ContentFields.Values['name'] <> Me.Name) then
-    SendText(AResponse, 400, 'Type your name as it is written, to show you mean it.')
+    SendText(AResponse, 400, 'Type your name exactly as it is written, to confirm.')
   else if OwnPassword(ARequest, AResponse, Me.Id) then
   begin
     Refused := CloseMember(Me.Id, Me.Id, '', (ARequest.ContentFields.Values['anonymous'] = '1') or (Setting('closed_names', 'keep') = 'anonymous'));
@@ -1805,7 +1804,7 @@ begin
   Other := MemberId(ARequest.ContentFields.Values['name']);
   if (Me.Id = 0) or (Other = 0) or (Other = Me.Id) then
   begin
-    SendText(AResponse, 400, 'Nobody to ignore.');
+    SendText(AResponse, 400, 'Name the member you want to ignore.');
     Exit;
   end;
   if ARequest.ContentFields.Values['on'] = '1' then
@@ -1861,11 +1860,11 @@ begin
     SendText(AResponse, 200, 'ok');
   end
   else if not Can(Me, 'api-tokens') then
-    SendText(AResponse, 403, 'Tokens are not open to you here.')
+    SendText(AResponse, 403, 'You are not allowed to make tokens here.')
   else if Name = '' then
     SendText(AResponse, 400, 'Name the token after what will use it.')
   else if IntValue('SELECT COUNT(*) FROM sessions WHERE user_id = :u AND kind = ''token''', [Me.Id]) >= 10 then
-    SendText(AResponse, 400, 'Ten tokens is the most. Take one back first.')
+    SendText(AResponse, 400, 'You can have at most ten tokens. Take one back first.')
   else
     SendJSON(AResponse, TJSONObject.Create(['token', NewSession(Me.Id, 'token', Name, 0)]));
 end;

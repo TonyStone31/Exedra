@@ -16,6 +16,11 @@ procedure CloseMenu(Refocus: boolean = False);
 // At is where the pointer is ({x, y}); nil drops the menu from the arrow.
 procedure OpenMenu(Node: TEl; At: TJSObject = nil);
 procedure StartEdit(M: TMsg);
+// A message drawn again while its words are being edited: the edit box moves
+// into the new one.
+procedure KeepEdit(Old, Fresh: TEl);
+// Puts the message's words back in the place of its edit box.
+procedure EndEdit(Box, Words: TEl);
 procedure DressCode(Root: TJSElement);
 procedure Start;
 
@@ -306,6 +311,40 @@ begin
   First.focus(new(['preventScroll', True]));
 end;
 
+type
+  TEditBox = class external name 'HTMLElement'(TJSHTMLElement)
+    words: TEl;          // as drawn again since the box was opened
+  end;
+
+procedure EndEdit(Box, Words: TEl);
+begin
+  if Truthy(TEditBox(TJSObject(Box)).words) then Box.replaceWith(TEditBox(TJSObject(Box)).words)
+  else Box.replaceWith(Words);
+end;
+
+procedure KeepEdit(Old, Fresh: TEl);
+var
+  Box, Words: TEl;
+  Area: TArea;
+  First, Last: NativeInt;
+  Active: boolean;
+begin
+  Box := TEl(Old.querySelector('.editbox'));
+  Words := TEl(Fresh.querySelector('.body'));
+  if (Box = nil) or (Words = nil) or Fresh.classList.contains('deleted') then Exit;
+  Area := TArea(TJSHTMLElement(Box.querySelector('textarea')));
+  Active := document.activeElement = Area;
+  First := Area.selectionStart;
+  Last := Area.selectionEnd;
+  TEditBox(TJSObject(Box)).words := Words;
+  Words.replaceWith(Box);
+  Old.replaceWith(Fresh);
+  // moving it takes the keyboard away
+  if not Active then Exit;
+  Area.focus;
+  Area.setSelectionRange(First, Last);
+end;
+
 procedure StartEdit(M: TMsg);
 var
   Entry: JSValue;
@@ -316,7 +355,7 @@ var
 
   procedure Done;
   begin
-    Box.replaceWith(Text);
+    EndEdit(Box, Text);
   end;
 
   procedure Store; async;

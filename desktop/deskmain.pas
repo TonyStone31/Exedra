@@ -8,7 +8,7 @@ uses
   InfoBar, Toast, Classes, SysUtils, Forms, Controls, Graphics, StdCtrls, ExtCtrls, ActnList, Menus,
   Dialogs, IniPropStorage, LMessages, fpjson, InkMemo, InkListBox, InkLabel, CrossDragDropData, CrossDragDropHelpers, DeskThread, DeskNet,
   FileAssMan, FileAssInstance, FAInstanceCore, FATypes, DeskOversight, DeskMembers, DeskChannels, DeskAdminLogic, DeskRoomList, DeskActions,
-  DeskContent, DeskStatus, DeskPictures, DeskIcons;
+  DeskContent, DeskStatus, DeskPictures, DeskIcons, DeskSide, DeskFind, DeskIrcView;
 
 type
   // The form stays editable with the installed list-box component.
@@ -17,14 +17,21 @@ type
   TMainForm = class(TForm)
     NoticeBar: TInfoBar;
     NoticeToast: TToast;
+    SidePanel: TPanel;
+    SideTabs: TPaintBox;
+    JumpEdit: TEdit;
     RoomList: TInkListBox;
     Splitter1: TSplitter;
     ThreadPane: TThreadFrame;
+    FindPane: TFindFrame;
+    IrcPane: TIrcFrame;
     Splitter3: TSplitter;
     RoomPanel: TPanel;
-    MemberList: InkListBox.TInkListBox;
+    MemberList: TInkListBox;
     Splitter2: TSplitter;
+    HeadPanel: TPanel;
     RoomHeader: TInkLabel;
+    SearchEdit: TEdit;
     HeaderRule: TShape;
     Messages: TInkMemo;
     TypingLabel: TLabel;
@@ -34,6 +41,9 @@ type
     AnswerPanel: TPanel;
     AnswerLabel: TLabel;
     CancelAnswerButton: TButton;
+    NotePanel: TPanel;
+    NoteText: TMemo;
+    NoteCloseButton: TButton;
     SendButton: TButton;
     CodeButton: TButton;
     ServersMenu, ConnectMenu, OpenConnectItem, SaveConnectItem, ConnectSeparator, AssocItem, UnassocItem: TMenuItem;
@@ -46,10 +56,10 @@ type
     ActReload: TAction;
     ActAbout: TAction;
     ActPeople: TAction;
-    ActFind, ActFindHere, ActPins, ActSettings, ActLock: TAction;
+    ActFind, ActFindHere, ActPins, ActSettings, ActLock, ActJump, ActSite, ActIrc: TAction;
     RoomMenu, FindItem, FindHereItem, PinsItem, SettingsItem, PinItem, RoomSeparator, LockItem: TMenuItem;
     ViewMenu: TMenuItem;
-    PeopleItem: TMenuItem;
+    JumpItem, SiteItem, IrcItem, ViewSeparator, PeopleItem: TMenuItem;
     Icons: TImageList;
     MainMenu1: TMainMenu;
     FileMenu: TMenuItem;
@@ -68,6 +78,7 @@ type
     RowMenu: TPopupMenu;
     RowLeaveItem, RowDeleteChannelItem, RowDeleteDmItem: TMenuItem;
     RowSilenceItem, RowMentionsItem, RowNotifyAllItem: TMenuItem;
+    ReactedItem: TMenuItem;
     ReactItem: TMenuItem;
     ThreadItem, AnswerItem, CopyItem, CopyLinkItem, MenuSeparator, EditItem, DeleteItem: TMenuItem;
     OpenDialog1: TOpenDialog;
@@ -80,6 +91,16 @@ type
     procedure RoomListClick(Sender: TObject);
     procedure RoomListMenu(Sender: TObject; Index: integer; const MenuPosition: TPoint);
     procedure RowActionClick(Sender: TObject);
+    procedure SplitterPaint(Sender: TObject);
+    procedure SideTabsPaint(Sender: TObject);
+    procedure SideTabsMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: integer);
+    procedure JumpEditChange(Sender: TObject);
+    procedure JumpEditKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
+    procedure SearchEditKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
+    procedure ActJumpExecute(Sender: TObject);
+    procedure ActSiteExecute(Sender: TObject);
+    procedure ActIrcExecute(Sender: TObject);
+    procedure MessagesResize(Sender: TObject);
     procedure MessagesLinkClick(Sender: TObject; LineIndex: integer; const LinkName: string);
     procedure MessagesKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
     procedure MessagesResource(Sender: TObject; const URL: string; Destination: TStream; var Handled: boolean);
@@ -97,8 +118,11 @@ type
     procedure AttachButtonClick(Sender: TObject);
     procedure MessageMenuPopup(Sender: TObject);
     procedure ReactClick(Sender: TObject);
+    procedure ReactedClick(Sender: TObject);
+    procedure ReactedDone(Job: TApiJob);
     procedure AnswerClick(Sender: TObject);
     procedure CancelAnswerClick(Sender: TObject);
+    procedure NoteCloseButtonClick(Sender: TObject);
     procedure ThreadItemClick(Sender: TObject);
     procedure CopyItemClick(Sender: TObject);
     procedure CopyLinkItemClick(Sender: TObject);
@@ -119,7 +143,6 @@ type
     procedure PinItemClick(Sender: TObject);
     procedure ActFindHereExecute(Sender: TObject);
     procedure ActLockExecute(Sender: TObject);
-    procedure MemberListClick(Sender: TObject);
     procedure PrivateClick(Sender: TObject);
     procedure MembersClick(Sender: TObject);
     procedure ChannelsClick(Sender: TObject);
@@ -159,6 +182,7 @@ type
     RetrySendEpoch: integer;
     LiveRetry: TTimer;       // starts the live connection again soon after it drops
     SuggestNames: TStringList;
+    EmojiNames: TStringList; // name=emoji, read when the first one is typed
     SuggestQuery: string;
     SuggestGen: integer;
     SuggestStart: integer;   // where that word begins in the composer (1-based)
@@ -179,7 +203,17 @@ type
     Idle: boolean;           // shown as away because of that
     DmLocked: boolean;       // the private conversation on show is locked
     DmKey: TBytes;           // the key it is sealed with, once opened
-    Slugs: TStringList;      // the room behind each line of RoomList
+    Side: TSideRows;         // the rows of RoomList
+    SideShape: string;       // what those rows were, to put them in again only when they differ
+    Folds: TStringList;      // what the reader folded in the left column, and hints put aside
+    SiteTitle: string;       // what the site calls itself
+    IrcTab: boolean;         // the left column lists My IRC, and a window of it is beside it
+    Jumped: TJSONArray;      // members found for what is typed in JumpEdit
+    JumpSerial: integer;
+    Notices: TJSONArray;     // the notices not seen yet
+    SidePart: TControl;      // what is open beside the room: ThreadPane, FindPane or nothing
+    ReactedWith: string;     // the emoji whose givers were asked for
+    AtNewest: boolean;       // the newest message is in sight
     Room: string;            // the room on show
     Shown: TJSONArray;       // its messages, oldest first, top level only
     Previews: TPreviewState;
@@ -209,6 +243,7 @@ type
     RoomsSeen: TJSONArray;   // the last room list, private conversations and people from the server
     DmsSeen: TJSONArray;
     HereSeen: TJSONArray;
+    Relayed: TJSONArray;     // who is on IRC in a channel shown from there; nil elsewhere
     Staff: TJSONArray;       // a private room's members, or who runs a public one
     MemberNames: TStringList; // the name behind each line of MemberList, '' for a heading
     Card: TJSONObject;       // the room on show as /api/room describes it: topic, private, following, can; nil in a conversation
@@ -249,6 +284,7 @@ type
     FillPages: integer;      // pages read to fill a short room
     Accounts: TStringList;   // server=token for every server signed in to, to come back without a password
     Started: boolean;        // Start has run once; a change of server starts again
+    NotesOn: boolean;        // notes from the tray, as set in Settings
     SettingsRead: boolean;   // the ini has been read; nothing is written before that
     ThemePaper, ThemeInk: TColor; // the system's window colors as last seen; a change recolors
     Oversight: TOversightForm;
@@ -278,7 +314,28 @@ type
     procedure ShowHeader(Pic: integer; const Title, Note: string);
     function DmAvatar(const Who: string): string;
     procedure ShowRooms;
+    procedure RoomListFold(Sender: TObject; Index: integer);
+    procedure RoomListAdd(Sender: TObject; Index: integer);
+    procedure OpenKey(const Key: string);
+    procedure ArrangeTabs;
+    procedure ColorSide;
+    function SiteName: string;
+    procedure ShowIrc(Irc: boolean);
+    procedure ShowPanes;
+    function LookingAtWindow: boolean;
+    procedure IrcChanged(Sender: TObject);
+    procedure IrcShowList(Sender: TObject);
+    procedure IrcNotice(const Title, Words: string; Window: int64);
+    procedure TitleDone(Job: TApiJob);
+    procedure ReadNotices;
+    procedure NoticesDone(Job: TApiJob);
+    procedure NoticeSeen(Job: TApiJob);
+    procedure JumpDone(Job: TApiJob);
+    procedure FoundPick(const ARoom, Link: string);
+    procedure FindClosed(Sender: TObject);
+    procedure ShowFind;
     procedure ShowPeople;
+    procedure OpenMember(const Who: string);
     procedure ThreadClosed(Sender: TObject);
     procedure ThreadLink(const Link: string);
     procedure ThreadPicture(const URL: string; Destination: TStream; var Handled: boolean);
@@ -318,9 +375,11 @@ type
     procedure SendDmEdit(const Words: string);
     procedure DmEditDone(Job: TApiJob);
     procedure Notify(const Title, Words: string);
+    procedure SignInMoves(Moving: boolean);
     procedure NotifyRooms(List: TJSONArray; Serial: integer);
     procedure UserInput(Sender: TObject; var Msg: TLMessage);
     procedure ShowRoomMenu;
+    procedure ArrangeComposer;
     function RoomItem(At: integer; const Title: string; Handler: TNotifyEvent): TMenuItem;
     function RoomCan(const Perm: string): boolean;
     function SiteCan(const Perm: string): boolean;
@@ -339,6 +398,7 @@ type
     procedure SyncDone(Job: TApiJob);
     procedure ApplySync(Answer: TJSONObject; NoticeAtRequest: integer);
     procedure StaffDone(Job: TApiJob);
+    procedure RelayedDone(Job: TApiJob);
     procedure CardDone(Job: TApiJob);
     procedure RoomGoneDone(Job: TApiJob);
     procedure IdleDone(Job: TApiJob);
@@ -389,7 +449,7 @@ type
     procedure ShowJobError(Job: TApiJob; const Key: string);
     procedure SendFailed(Job: TApiJob);
     procedure DmNews;
-    procedure StartConversation(const Command: string);
+    procedure StartConversation(const Who, Words: string; FromThread: integer = 0);
     procedure SaidTyping(const Who: string);
     procedure TypingTick(Sender: TObject);
     procedure FocusComposer;
@@ -401,7 +461,6 @@ type
     procedure ReadRoomCard;
     procedure ComposerDropFiles(Sender: TObject; Files: TStrings; X, Y: integer);
     procedure DropError(Sender: TObject; const Message: string);
-    procedure GoToRoomClick(Sender: TObject);
     procedure ShowUnread(Count: integer);
     procedure ShowAttached;
     procedure ClearAttached;
@@ -409,6 +468,7 @@ type
     procedure ReportClick(Sender: TObject);
     procedure UpdateSuggest;
     procedure SuggestTick(Sender: TObject);
+    procedure EmojiDone(Job: TApiJob);
     procedure SuggestDone(Job: TApiJob);
     procedure CommandsDone(Job: TApiJob);
     procedure SentAccepted;
@@ -425,6 +485,37 @@ type
     function HaveMyKey(Job: TApiJob): boolean;
     function Readable(Item: TJSONObject): TJSONObject;
     procedure SaveSealed(const FileToken: string);
+  private
+    AnywhereCommands: TStringList; // the commands that also work outside a channel
+    HasPassword, HasLockKey: boolean; // what /api/me said about locked conversations
+    SignInNote: string;      // what the sign-in window says when it opens
+    LineTyped: string;       // the /msg line on its way, kept as a draft where it was typed
+    LineWords: string;       // and the words in it
+    LineRoom: string;
+    LineThread: integer;     // the thread it was typed in, 0 for the channel's own box
+    procedure ShowCommandAnswer(const Info: string);
+    procedure HideNote;
+    procedure OpenGo(const Go: string);
+    function SendDmCommand(const Typed: string): boolean;
+    procedure ThreadConversation(const Who, Words: string);
+    procedure ThreadCommand(const Info, Go: string);
+    procedure ThreadTrouble(const Words: string);
+    procedure LineArrived;
+    function LocalLink(const Link: string): string;
+    function OpenInside(const Link: string): boolean;
+    procedure FindLinkClick(Sender: TObject; LineIndex: integer; const LinkName: string);
+    procedure OpenMessage(Id: integer);
+    procedure MessageFound(Job: TApiJob);
+    procedure SavePlain(const FileToken, Suggested: string);
+    procedure PlainDone(Job: TApiJob);
+    procedure WritePlain(const FileToken, FileName: string);
+    function KeyAdvice: string;
+    procedure KeyStateDone(Job: TApiJob);
+    procedure ResumeDm(Job: TApiJob);
+    procedure ProfileIgnored(const Who: string; Ignored: boolean);
+    procedure AttachData(const AName: string; Plain: TBytesStream);
+    function PasteFiles: boolean;
+    function AsSent: boolean;
   end;
 
 var
@@ -434,8 +525,8 @@ implementation
 
 uses
   IniFiles, LCLIntf, LazUTF8, LazFileUtils, LCLType, Clipbrd, StrUtils, Math, InterfaceBase, LazVersion, IntfGraphics, FPImage, GraphType, InkMarkdown,
-  DeskKeys, DeskFind, DeskSettings, DeskRoom,
-  DeskReport, DeskAbout, DeskLive, DeskView, DeskSignIn, DeskProfile, DeskConfig, fphttpclient;
+  DeskKeys, DeskSettings, DeskRoom,
+  DeskReport, DeskAbout, DeskLive, DeskView, DeskSignIn, DeskProfile, DeskConfig, {$IFDEF HOUSTON} DeskUpdate, {$ENDIF} fphttpclient;
 
   {$R *.lfm}
 
@@ -482,18 +573,36 @@ begin
     Token := ReadString('account', 'token', '');
     Room := ReadString('account', 'room', '');
     TextScale := ReadInteger('view', 'scale', 100);
+    NotesOn := ReadBool('view', 'notes', True);
     if (TextScale < 50) or (TextScale > 300) then
       TextScale := 100;
     Accounts := TStringList.Create;
     ReadSectionValues('accounts', Accounts);
+    Folds := TStringList.Create;
+    ReadSectionValues('folds', Folds);
   finally
     Free;
   end;
   SettingsRead := True;
   BuildServersMenu;
-  Slugs := TStringList.Create;
-  RoomList.RowKeys := Slugs;
+  Side := TSideRows.Create(True);
+  RoomList.Rows := Side;
   RoomList.OnRowMenu := @RoomListMenu;
+  RoomList.OnRowFold := @RoomListFold;
+  RoomList.OnRowAdd := @RoomListAdd;
+  Jumped := TJSONArray.Create;
+  Notices := TJSONArray.Create;
+  AtNewest := True;
+  IrcPane.Notes := Folds;
+  IrcPane.OnChange := @IrcChanged;
+  IrcPane.OnShowList := @IrcShowList;
+  IrcPane.OnNotice := @IrcNotice;
+  IrcPane.OnLooking := @LookingAtWindow;
+  OnIrcRing := @IrcPane.Ring;
+  FindPane.OnPick := @FoundPick;
+  FindPane.OnClose := @FindClosed;
+  FindPane.OnPicture := @MessagesResource;
+  FindPane.Results.OnLinkClick := @FindLinkClick;
   Shown := TJSONArray.Create;
   DmReload := TJSONArray.Create;
   Previews := TPreviewState.Create;
@@ -513,9 +622,13 @@ begin
   Attached := TJSONArray.Create;
   MemberNames := TStringList.Create;
   AttachProfileMenu(MemberList, MemberNames, @MyName, @OpenRoom);
+  MemberList.Names := MemberNames;
+  MemberList.OnOpenName := @OpenMember;
   Drafts := TStringList.Create;
   Commands := TStringList.Create;
+  AnywhereCommands := TStringList.Create;
   SuggestNames := TStringList.Create;
+  EmojiNames := TStringList.Create;
   // shown once it has its picture: Qt complains about a tray icon without one
   Tray.Icon.Assign(Application.Icon);
   Tray.Visible := True;
@@ -525,12 +638,14 @@ begin
   LastInput := GetTickCount64;
   Application.AddOnUserInputHandler(@UserInput);
   // The selected row is colored; a dotted frame on top of it is clutter.
-  InkListBox.TInkListBox(RoomList).Options := InkListBox.TInkListBox(RoomList).Options - [lboDrawFocusRect];
-  MemberList.Options := MemberList.Options - [lboDrawFocusRect];
   ThreadPane.OnClose := @ThreadClosed;
   ThreadPane.OnConnectionAnswer := @NoticeAnswer;
   ThreadPane.OnLink := @ThreadLink;
   ThreadPane.OnPicture := @ThreadPicture;
+  ThreadPane.OnConversation := @ThreadConversation;
+  ThreadPane.OnCommand := @ThreadCommand;
+  ThreadPane.OnTrouble := @ThreadTrouble;
+  OnProfileIgnored := @ProfileIgnored;
   OnRing := @Ring;
   OnLiveGone := @LiveGone;
   OnLiveReady := @LiveReady;
@@ -550,15 +665,10 @@ begin
   DropTarget.OnError := @DropError;
   DropTarget.Control := Composer;
   Go := TMenuItem.Create(Self);
-  Go.Caption := 'Go to channel...';
-  Go.ShortCut := ShortCut(VK_K, [ssCtrl]);
-  Go.OnClick := @GoToRoomClick;
-  RoomMenu.Insert(0, Go);
-  Go := TMenuItem.Create(Self);
   Go.Caption := 'First unread message';
   Go.ShortCut := ShortCut(VK_U, [ssCtrl]);
   Go.OnClick := @FirstUnreadClick;
-  RoomMenu.Insert(1, Go);
+  RoomMenu.Insert(0, Go);
   // Suggestions for @name, #room and /command, over the message box.
   // The tray: a menu, and a click opens where the last note came from.
   TrayMenu := TPopupMenu.Create(Self);
@@ -582,13 +692,13 @@ begin
   DeleteDmItem.Caption := 'Delete this conversation...';
   DeleteDmItem.OnClick := @DeleteDmClick;
   RoomMenu.Add(DeleteDmItem);
-  RoomItem(2, '-', nil);
+  RoomItem(1, '-', nil);
   // Running the room, before the conversation items.
   I := RoomMenu.IndexOf(LockItem);
   NewRoomItem := RoomItem(I, 'New channel...', @NewRoomClick);
   TopicItem := RoomItem(I + 1, 'Set the topic...', @TopicClick);
   InviteItem := RoomItem(I + 2, 'Invite someone...', @InviteClick);
-  KickItem := RoomItem(I + 3, 'Take someone out...', @KickClick);
+  KickItem := RoomItem(I + 3, 'Remove someone...', @KickClick);
   LeaveItem := RoomItem(I + 4, 'Leave this channel', @LeaveClick);
   RoomItem(I + 5, '-', nil);
   Suggest := TListBox.Create(Self);
@@ -611,6 +721,9 @@ begin
   Sep := TMenuItem.Create(Self);
   Sep.Caption := '-';
   HelpMenu.Insert(1, Sep);
+  {$IFDEF HOUSTON}
+  Updates.AddTo(HelpMenu, 2);
+  {$ENDIF}
   // The files attached so far, above the message box; nothing until there is one.
   ComposerBase := ComposerPanel.Height;
   AttachRow := TInkLabel.Create(Self);
@@ -627,15 +740,19 @@ begin
     Exit;
   StripeMemo(Messages);
   SizeExpiryBox(FileExpiryBox);
-  RoomList.Color := Mix(clWindow, clWindowText, 0.035);
+  ColorSide;
   ThemePaper := ColorToRGB(clWindow);
   ThemeInk := ColorToRGB(clWindowText);
+  ThreadPane.Retheme;
+  FindPane.Retheme;
+  IrcPane.Retheme;
+  ArrangeTabs;
   ApplyScale;
   // The thin line under the header, a shade of the panel it sits on.
   HeaderRule.Pen.Color := Mix(RoomPanel.Color, InkOf(RoomHeader.Font.Color), 0.2);
   HeaderRule.Brush.Color := HeaderRule.Pen.Color;
   // After the window is up, so the sign-in dialog has something to sit on.
-  if Slugs.Count = 0 then
+  if not Started then
     Application.QueueAsyncCall(@Start, 0);
 end;
 
@@ -668,6 +785,8 @@ begin
   ApiOnResult := nil;
   ApiOnSignInEnded := nil;
   OnRing := nil;
+  OnIrcRing := nil;
+  OnProfileIgnored := nil;
   OnLiveGone := nil;
   OnLiveReady := nil;
   StopLive;
@@ -680,25 +799,33 @@ begin
   DmReply.Free;
   EditPayload.Free;
   Commands.Free;
+  AnywhereCommands.Free;
   SuggestNames.Free;
+  EmojiNames.Free;
   Shown.Free;
   DmReload.Free;
   Previews.Free;
   NoticeBefore.Free;
-  RoomList.RowKeys := nil;
-  Slugs.Free;
+  RoomList.Rows := nil;
+  Side.Free;
+  Jumped.Free;
+  Notices.Free;
+  Folds.Free;
   Pictures.Free;
   Downloads.Free;
   DownloadPending.Free;
   WipeBytes(MyKey);
   WipeBytes(DmKey);
   WipeText(SentText);
+  WipeText(LineTyped);
+  WipeText(LineWords);
   WipeText(DraftBeforeEdit);
   IconIndex.Free;
   RoomsSeen.Free;
   DmsSeen.Free;
   HereSeen.Free;
   Staff.Free;
+  Relayed.Free;
   Attached.Free;
   MemberNames.Free;
   Card.Free;
@@ -724,7 +851,9 @@ procedure TMainForm.MeDone(Job: TApiJob);
 var
   Perm: TJSONEnum;
   Words: string;
+  HasIrc: boolean;
 begin
+  HasIrc := False;
   FreeAndNil(MyCan);
   AdminMenu.Visible := False;
   Words := Job.Error;
@@ -733,6 +862,8 @@ begin
     try
       MyName := Get('name', '');
       MyKeyName := Get('key_name', MyName);
+      HasPassword := Get('password', True);
+      HasLockKey := Get('wrapped', '') <> '';
       AutoAway := Get('auto_away', 10);
       // Away as idle from the last time the program ran: back now.
       Idle := Get('away', '') = 'idle';
@@ -744,6 +875,10 @@ begin
           MyCan.Add(Perm.Value.AsString);
       end;
       FreeAndNil(MyReactions);
+      HasIrc := False;
+      if Find('files') is TJSONArray then
+        for Perm in Arrays['files'] do
+          HasIrc := HasIrc or (Pos('/myirc.js', Perm.Value.AsString) > 0);
       if Find('reactions') is TJSONObject then
         MyReactions := TJSONObject(Objects['reactions'].Clone);
     finally
@@ -767,6 +902,13 @@ begin
   ChannelsItem.Visible := AdminCan(MyCan, 'manage-channels');
   PrivateItem.Visible := AdminCan(MyCan, 'manage-private');
   AdminMenu.Visible := MembersItem.Visible or ChannelsItem.Visible or PrivateItem.Visible;
+  IrcPane.Start(HasIrc, MyName);
+  ArrangeTabs;
+  if SiteTitle = '' then
+    ApiGetAsync('/manifest.webmanifest', @TitleDone);
+  if not HasIrc then
+    ShowIrc(False);
+  ReadNotices;
   ApiGetAsync('/api/commands', @CommandsDone);
   // A room saved last time may be gone; the first one in the list will do.
   FallBack := Room <> '';
@@ -859,7 +1001,7 @@ end;
 procedure TMainForm.ClearCurrent;
 begin
   StoreDraft;
-  if ThreadPane.Visible then
+  if SidePart <> nil then
     ThreadClosed(nil);
   Inc(RoomGen);
   WipeBytes(KeyWrap);
@@ -874,6 +1016,7 @@ begin
   FreeAndNil(EditPayload);
   ThreadAfter := 0;
   AfterOpen := '';
+  AfterOpenFor := '';
   JumpId := 0;
   Room := '';
   Opening := '';
@@ -881,6 +1024,7 @@ begin
   Previews.Clear;
   Messages.Clear;
   Staff.Clear;
+  FreeAndNil(Relayed);
   HereSeen.Clear;
   MoreBefore := False;
   WipeBytes(DmKey);
@@ -901,6 +1045,8 @@ begin
   try
     if not BlankServer and (Server <> '') then
       ServerEdit.Text := Server;
+    StatusLabel.Caption := SignInNote;
+    SignInNote := '';
     Result := ShowModal = mrOk;
   finally
     Free;
@@ -908,7 +1054,9 @@ begin
   if Result then
   begin
     ApiResetSignInFailure;
+    Accounts.Values[Server] := Token;
     SaveAccount;
+    BuildServersMenu;
   end;
 end;
 
@@ -926,6 +1074,11 @@ begin
     WriteString('account', 'token', Token);
     WriteString('account', 'room', Room);
     WriteInteger('view', 'scale', TextScale);
+    WriteBool('view', 'notes', NotesOn);
+    EraseSection('folds');
+    for I := 0 to Folds.Count - 1 do
+      if Folds.Names[I] <> '' then
+        WriteString('folds', Folds.Names[I], Folds.ValueFromIndex[I]);
     EraseSection('accounts');
     for I := 0 to Accounts.Count - 1 do
       if Accounts.ValueFromIndex[I] <> '' then
@@ -948,7 +1101,14 @@ end;
 procedure TMainForm.OpenRoom(const Wanted: string);
 begin
   if ChatOff then Exit;
+  // gone to from a profile, a link or a notice; read afresh, it stays behind
+  if IrcTab and (Wanted <> Room) and (Wanted <> Opening) then
+    ShowIrc(False);
   NoticeBar.Hide('send');
+  NoticeBar.Hide('key');
+  NoticeBar.Hide('roomfailed');
+  if Wanted <> Room then
+    HideNote;
   if EditingId > 0 then
     StopEdit;
   TypingTimer.Enabled := False;
@@ -957,11 +1117,13 @@ begin
   begin
     FreeAndNil(Card);
     Staff.Clear;
+    FreeAndNil(Relayed);
     HereSeen.Clear;
+    SearchEdit.Clear;
     ShowPeople;
   end;
   // A thread belongs to the room it was opened in, and so does a draft.
-  if ThreadPane.Visible and (Wanted <> Room) then
+  if (SidePart <> nil) and (Wanted <> Room) then
     ThreadClosed(nil);
   if Wanted <> Room then
     StoreDraft
@@ -1091,23 +1253,64 @@ procedure TMainForm.DropAfterOpen;
 var
   Who: string;
 begin
-  if AfterOpen = '' then
+  if AfterOpenFor = '' then
     Exit;
   Who := AfterOpenFor;
+  AfterOpenFor := '';
+  if AfterOpen = '' then
+    Exit;
   WipeText(AfterOpen);
   AfterOpen := '';
-  AfterOpenFor := '';
-  NoticeBar.Show('Your message to ' + Who + ' was not sent: that conversation did not open.', mtWarning, [], 'afteropen');
+  NoticeBar.Show('Your message to ' + Who + ' was not sent: that conversation did not open. The words are still in the box you typed them in.',
+    mtWarning, [], 'afteropen');
+end;
+
+{ The /msg line did its work: its draft goes from where it was typed. }
+procedure TMainForm.LineArrived;
+begin
+  if LineTyped = '' then
+    Exit;
+  if LineThread > 0 then
+    ThreadPane.DropDraft(LineThread, LineTyped)
+  else
+  begin
+    if Drafts.Values[LineRoom] = StringReplace(LineTyped, LineEnding, #1, [rfReplaceAll]) then
+      Drafts.Values[LineRoom] := '';
+    if (Room = LineRoom) and (Composer.Text = LineTyped) then
+      Composer.Clear;
+  end;
+  WipeText(LineTyped);
+  WipeText(LineWords);
+  LineTyped := '';
+  LineWords := '';
 end;
 
 { Keep the list on the room whose messages are still showing. }
 procedure TMainForm.RoomFailed(const Words: string; Handled: boolean);
+var
+  Thread: integer;
 begin
   OpeningBusy := False;
+  Thread := 0;
+  if (AfterOpenFor <> '') and (LineRoom = Room) then
+    Thread := LineThread;
   DropAfterOpen;
   if ChatOff then Exit;
-  RoomList.ItemIndex := Slugs.IndexOf(Room);
   ShowRoomMenu;
+  // the room before is still on show: what was typed in it comes back, and
+  // what was put away when it was left is read again
+  if (Room <> '') and (Opening <> Room) then
+  begin
+    if Composer.Text = '' then
+      TakeDraft;
+    if not InDm then
+    begin
+      ReadRoomCard;
+      ReadStaff;
+    end;
+    if Thread > 0 then
+      OpenThreadOn(Thread);
+  end;
   if Handled then Exit;
   if Room = '' then
     RoomHeader.Caption := Escape(Words) + ' Reload (F5) tries again.'
@@ -1138,13 +1341,27 @@ begin
   end;
   // words typed with /msg go to the member they were typed for, and only
   // there: another conversation opening first does not get them
-  if (AfterOpen <> '') and not (InDm and SameText(Room, AfterOpenFor)) then
+  if (AfterOpenFor <> '') and not (InDm and SameText(Room, AfterOpenFor)) then
     DropAfterOpen;
-  if (AfterOpen <> '') and InDm then
+  if (AfterOpenFor <> '') and (AfterOpen = '') then
+  begin
+    // /msg name, without words: the conversation was all that was wanted
+    if Composer.Text = LineTyped then
+      Composer.Clear;
+    AfterOpenFor := '';
+    LineArrived;
+  end;
+  if AfterOpenFor <> '' then
   begin
     Words := AfterOpen;
     AfterOpen := '';
     AfterOpenFor := '';
+    // in the box until the server has them, so that they can be sent again
+    if (Composer.Text = '') or (Composer.Text = LineTyped) then
+    begin
+      Composer.Text := Words;
+      Composer.SelStart := UTF8Length(Words);
+    end;
     try
       SendDm(Words);
     except
@@ -1193,10 +1410,10 @@ begin
   end
   else
   begin
-    Composer.Font.Color := clGrayText;
+    Composer.Font.Color := Muted(clWindow, clWindowText);
     Composer.Text := WhyNot;
   end;
-  Composer.SelStart := Length(Composer.Text);
+  Composer.SelStart := UTF8Length(Composer.Text);
   FocusComposer;
 end;
 
@@ -1256,8 +1473,10 @@ begin
     Exit;
   FreeAndNil(Card);
   Card := Job.ObjectJSON;
-  ShowHeader(IconFor(Card.Get('avatar', ''), '#', True), '#' + Card.Get('title', Room), Card.Get('topic', ''));
+  ShowHeader(IconFor(Card.Get('avatar', ''), '#', False), '#' + Card.Get('title', Room), Card.Get('topic', ''));
   Caption := '#' + Card.Get('title', Room) + ' - Exedra';
+  if (Card.Get('bridge', '') = 'irc') and (Relayed = nil) then
+    ReadStaff;
   Could := CanTalk;
   ShowRoomMenu;
   if Could and not CanTalk then
@@ -1275,7 +1494,7 @@ begin
   if Job.Status = 404 then
     ChatProbeDone(Job)
   else if (Job.Error = '') and (Job.Tag = RoomGen) and not InDm then
-    ChannelClosed('#' + Room + ' is not open to you any more.');
+    ChannelClosed('#' + Room + ' is no longer open to you.');
 end;
 
 { The 50 before the oldest on show, put above it; the reader stays where
@@ -1379,7 +1598,7 @@ begin
   SyncBusy := True;
   SyncNoticeSerial := NoticeSerial;
   Reading := '0';
-  if Application.Active and (WindowState <> wsMinimized) then
+  if Looking then
     Reading := IntToStr(LastId);
   if InDm then
     ApiGetAsync('/api/sync?' + Query(['since', IntToStr(Since), 'rooms', '1', 'live', LiveId]), @SyncDone, RoomGen)
@@ -1659,106 +1878,429 @@ end;
 { Channels, other rooms and private conversations, each under a heading;
   a heading's slug is empty, a conversation's is @name. }
 procedure TMainForm.ShowRooms;
-
-  procedure Heading(const Text: string);
-  begin
-    // A blank line keeps the sections apart; it has no slug, like the heading.
-    if RoomList.Items.Count > 0 then
-    begin
-      RoomList.Items.Add('');
-      Slugs.Add('');
-    end;
-    RoomList.Items.Add(SectionHtml(Text, RoomList.Color, InkOf(RoomList.Font.Color)));
-    Slugs.Add('');
-  end;
-
-  procedure Line(const Slug, Html: string; Pic: integer);
-  var
-    Front: string;
-  begin
-    Front := '';
-    if Pic >= 0 then
-      Front := '<img src="' + IntToStr(Pic) + '" style="vertical-align: middle">&nbsp;';
-    RoomList.Items.Add(Front + Html);
-    Slugs.Add(Slug);
-    if Slug = Room then
-      RoomList.ItemIndex := Slugs.Count - 1;
-  end;
-
-  procedure Rooms(Channels, Locked: boolean; const Title: string);
-  var
-    Item: TJSONEnum;
-    R: TJSONObject;
-    First, Keep: boolean;
-  begin
-    First := True;
-    for Item in RoomsSeen do
-    begin
-      R := TJSONObject(Item.Value);
-      // Public channels, other public rooms (shelves), and every private
-      // room whatever its kind.
-      if Locked then
-        Keep := R.Get('private', False)
-      else
-        Keep := not R.Get('private', False) and ((R.Get('kind', '') = 'channel') = Channels);
-      if not Keep then
-        Continue;
-      if First then
-        Heading(Title);
-      First := False;
-      Line(R.Get('slug', ''), RoomHtml(R, RoomList.Color, InkOf(RoomList.Font.Color)), IconFor(R.Get('avatar', ''), '#', True));
-      if R.Get('slug', '') = Room then
-      begin
-        ShowHeader(IconFor(R.Get('avatar', ''), '#', True), '#' + R.Get('title', Room), R.Get('topic', ''));
-        Caption := '#' + R.Get('title', Room) + ' - Exedra';
-      end;
-    end;
-  end;
-
 var
   Item: TJSONEnum;
-  D: TJSONObject;
-  Title, SelectedSlug: string;
-  FirstShown, Unread: integer;
+  R: TJSONObject;
+  Row: TSideRow;
+  Words, Shape, Key: string;
+  Texts: TStringList;
+  I, Unread, ForIrc, FirstShown: integer;
+  News, Headed: boolean;
 begin
-  FirstShown := RoomList.TopIndex;
-  SelectedSlug := '';
-  if RoomList.Focused and (RoomList.ItemIndex >= 0) and (RoomList.ItemIndex < Slugs.Count) then
-    SelectedSlug := Slugs[RoomList.ItemIndex];
-  RoomList.Items.BeginUpdate;
-  try
-    RoomList.Items.Clear;
-    ClearIconUse(1);
-    IconUse := 1;
-    Slugs.Clear;
-    Rooms(True, False, 'CHANNELS');
-    Rooms(False, False, 'OTHER CHANNELS');
-    Rooms(False, True, 'PRIVATE CHANNELS');
-    if DmsSeen.Count > 0 then
-      Heading('PRIVATE MESSAGES');
-    for Item in DmsSeen do
+  Key := '';
+  Headed := False;
+  if RoomList.Focused and (RoomList.ItemIndex >= 0) and (RoomList.ItemIndex < Side.Count) then
+    Key := Side[RoomList.ItemIndex].Key;
+  Words := Trim(JumpEdit.Text);
+  Side.Clear;
+  // what is typed in the box over the list is looked for in both tabs
+  if (Words <> '') or not IrcTab then
+    SiteRows(RoomsSeen, DmsSeen, Notices, Folds, Words, Room, @KnownStatus, Side);
+  if (Words <> '') or IrcTab then
+    IrcRows(IrcPane.Data, Folds, Words, IrcPane.Window, IrcTab and LookingAtWindow, Side);
+  if (Words <> '') and (Jumped.Count > 0) then
+    for Item in Jumped do
     begin
-      D := TJSONObject(Item.Value);
-      Title := Escape(D.Get('name', ''));
-      if D.Get('unread', 0) > 0 then
-        Title := '<b>' + Title + '</b> ' + CountBadge(D.Get('unread', 0));
-      Title := StatusDot(KnownStatus(D.Get('name', '')), Red(ColorToRGB(RoomList.Color)) < 128) + Title;
-      Line('@' + D.Get('name', ''), Title, IconFor(D.Get('avatar', ''), D.Get('name', ''), True));
+      R := TJSONObject(Item.Value);
+      if (Side.IndexOfKey('@' + R.Get('name', '')) >= 0) or SameText(R.Get('name', ''), MyName) then
+        Continue;
+      if not Headed then
+        Side.Put(skGroup, '', 'Members');
+      Headed := True;
+      Row := Side.Put(skPerson, '@' + R.Get('name', ''), R.Get('name', ''));
+      Row.Picture := R.Get('avatar', '');
+      Row.Letter := Row.Text;
+    end;
+  ClearIconUse(1);
+  IconUse := 1;
+  Texts := TStringList.Create;
+  try
+    Shape := '';
+    for I := 0 to Side.Count - 1 do
+    begin
+      Row := Side[I];
+      if (Row.Picture <> '') or (Row.Letter <> '') then
+        Row.Image := IconFor(Row.Picture, Row.Letter, Row.Letter <> '');
+      Texts.Add(Row.Text);
+      Shape := Shape + Chr(Ord('a') + Ord(Row.Kind)) + Row.Text + #10;
+    end;
+    if (Shape <> SideShape) or (RoomList.Items.Count <> Side.Count) then
+    begin
+      SideShape := Shape;
+      FirstShown := RoomList.TopIndex;
+      RoomList.Items.Assign(Texts);
+      if (FirstShown > 0) and (FirstShown < RoomList.Items.Count) then
+        RoomList.TopIndex := FirstShown;
     end;
   finally
     IconUse := 0;
-    RoomList.Items.EndUpdate;
+    Texts.Free;
   end;
-  if (FirstShown >= 0) and (FirstShown < RoomList.Items.Count) then
-    RoomList.TopIndex := FirstShown;
-  if (SelectedSlug <> '') and (Slugs.IndexOf(SelectedSlug) >= 0) then
-    RoomList.ItemIndex := Slugs.IndexOf(SelectedSlug);
+  if IrcTab then
+    RoomList.Current := 'irc:' + IntToStr(IrcPane.Window)
+  else
+    RoomList.Current := Room;
+  I := Side.IndexOfKey(Key);
+  if I < 0 then
+    I := Side.IndexOfKey(RoomList.Current);
+  if RoomList.ItemIndex <> I then
+    RoomList.ItemIndex := I;
+  RoomList.Invalidate;
+  R := SidebarRoom(Room);
+  if R <> nil then
+  begin
+    ShowHeader(IconFor(R.Get('avatar', ''), '#', False), '#' + R.Get('title', Room), R.Get('topic', ''));
+    if not IrcTab then
+      Caption := '#' + R.Get('title', Room) + ' - Exedra';
+  end;
+  if IrcTab then
+    Caption := IrcPane.Title + ' - Exedra';
   Unread := 0;
   for Item in RoomsSeen do
     Inc(Unread, RoomUnread(TJSONObject(Item.Value)));
   for Item in DmsSeen do
     Inc(Unread, TJSONObject(Item.Value).Get('unread', 0));
-  ShowUnread(Unread);
+  IrcWaiting(IrcPane.Data, IrcPane.Window, IrcTab and LookingAtWindow, ForIrc, News);
+  ShowUnread(Unread + ForIrc);
+  SideTabs.Invalidate;
+end;
+
+{ Plain: the theme's dotted grip is noise between the panes. }
+procedure TMainForm.SplitterPaint(Sender: TObject);
+begin
+end;
+
+{ Over the list: the site's tab and My IRC's.  What waits for the member on
+  the other one is red, anything else new there a dot. }
+procedure TMainForm.SideTabsPaint(Sender: TObject);
+var
+  Tab, Front, Back, Middle, Wide, ForMe: integer;
+  News, Here: boolean;
+  Words: string;
+begin
+  with SideTabs.Canvas do
+  begin
+    Brush.Style := bsSolid;
+    Brush.Color := RoomList.Color;
+    FillRect(0, 0, SideTabs.Width, SideTabs.Height);
+    Middle := SideTabs.Height div 2;
+    Wide := SideTabs.Width div 2;
+    for Tab := 0 to 1 do
+    begin
+      Here := (Tab = 1) = IrcTab;
+      Front := Tab * Wide;
+      if Tab = 0 then
+      begin
+        Words := SiteName;
+        SiteWaiting(RoomsSeen, DmsSeen, ForMe, News);
+      end
+      else
+      begin
+        Words := 'My IRC';
+        IrcWaiting(IrcPane.Data, IrcPane.Window, Here and LookingAtWindow, ForMe, News);
+      end;
+      Font := Self.Font;
+      Font.Style := [fsBold];
+      Back := Front + Wide - Scale96ToFont(10);
+      if ForMe > 0 then
+        Back := DrawCount(SideTabs.Canvas, CountText(ForMe), Back, Middle, Scale96ToFont(5), RoomList.Colors.Hot, clWhite) - Scale96ToFont(4)
+      else if News and not Here then
+      begin
+        Brush.Style := bsSolid;
+        Brush.Color := RoomList.Colors.Accent;
+        Pen.Color := RoomList.Colors.Accent;
+        Ellipse(Back - Scale96ToFont(8), Middle - Scale96ToFont(4), Back, Middle + Scale96ToFont(4));
+        Dec(Back, Scale96ToFont(12));
+      end;
+      Font.Color := RoomList.Colors.Dim;
+      if Here then
+        Font.Color := RoomList.Colors.Strong;
+      Brush.Style := bsClear;
+      if TextWidth(Words) > Back - Front - Scale96ToFont(14) then
+        Words := UTF8Copy(Words, 1, Max(1, TextFitInfo(Words, Back - Front - Scale96ToFont(14) - TextWidth('...')))) + '...';
+      TextOut(Front + Scale96ToFont(14), Middle - TextHeight('Hg') div 2, Words);
+      if Here then
+      begin
+        Brush.Style := bsSolid;
+        Brush.Color := RoomList.Colors.Accent;
+        FillRect(Front + Scale96ToFont(8), SideTabs.Height - Scale96ToFont(3), Front + Wide - Scale96ToFont(8), SideTabs.Height);
+      end;
+    end;
+  end;
+end;
+
+procedure TMainForm.SideTabsMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: integer);
+begin
+  if Button = mbLeft then
+    ShowIrc(X >= SideTabs.Width div 2);
+end;
+
+procedure TMainForm.ActSiteExecute(Sender: TObject);
+begin
+  ShowIrc(False);
+end;
+
+procedure TMainForm.ActIrcExecute(Sender: TObject);
+begin
+  ShowIrc(True);
+end;
+
+{ The tabs are there only for a member who has both. }
+{ What the site calls itself; its address until that is known. }
+function TMainForm.SiteName: string;
+begin
+  if SiteTitle <> '' then
+    Exit(SiteTitle);
+  Result := Server;
+  if Pos('://', Result) > 0 then
+    Delete(Result, 1, Pos('://', Result) + 2);
+  Result := Copy(Result, 1, Pos(':', Result + ':') - 1);
+  Result := Copy(Result, 1, Pos('/', Result + '/') - 1);
+end;
+
+procedure TMainForm.ArrangeTabs;
+begin
+  ActIrc.Visible := IrcPane.Allowed;
+  ActSite.Visible := IrcPane.Allowed;
+  SideTabs.Visible := IrcPane.Allowed;
+  if SideTabs.Visible then
+    SideTabs.Top := 0;
+end;
+
+procedure TMainForm.ShowIrc(Irc: boolean);
+begin
+  if Irc and not IrcPane.Allowed then
+    Exit;
+  if Irc <> IrcTab then
+  begin
+    IrcTab := Irc;
+    if JumpEdit.Text <> '' then
+      JumpEdit.Clear;
+    RoomMenu.Visible := not Irc;
+    ShowPanes;
+    if Irc then
+    begin
+      if (IrcPane.Window = 0) or (IrcPane.Data = nil) then
+        IrcPane.Open(0);
+      IrcPane.Seen;
+    end
+    else
+      FormActivated(nil);
+    ShowRooms;
+  end;
+  if ListInFront then
+    Exit;
+  if Irc then
+    IrcPane.FocusComposer
+  else
+    FocusComposer;
+end;
+
+{ Beside the list: the room with a thread or what was found, or My IRC; in
+  one column, one of them. }
+procedure TMainForm.ShowPanes;
+var
+  Beside: TControl;
+begin
+  Beside := SidePart;
+  if IrcTab or (NarrowMode and ListInFront) then
+    Beside := nil;
+  ThreadPane.Visible := Beside = ThreadPane;
+  FindPane.Visible := Beside = FindPane;
+  SidePanel.Visible := not NarrowMode or ListInFront;
+  IrcPane.Narrow := NarrowMode;
+  IrcPane.Visible := IrcTab and not (NarrowMode and ListInFront);
+  RoomPanel.Visible := not IrcTab and not (NarrowMode and (ListInFront or (Beside <> nil)));
+  Splitter1.Visible := not NarrowMode;
+  Splitter3.Visible := (Beside <> nil) and not NarrowMode;
+  if NarrowMode then
+  begin
+    SidePanel.Align := alClient;
+    ThreadPane.Align := alClient;
+    FindPane.Align := alClient;
+  end
+  else
+  begin
+    SidePanel.Align := alLeft;
+    ThreadPane.Align := alRight;
+    FindPane.Align := alRight;
+    Splitter1.Left := SidePanel.Width;
+    if Beside <> nil then
+      Splitter3.Left := 0;
+  end;
+end;
+
+function TMainForm.LookingAtWindow: boolean;
+begin
+  Result := Application.Active and (WindowState <> wsMinimized) and not ListInFront;
+end;
+
+procedure TMainForm.IrcChanged(Sender: TObject);
+begin
+  if not IrcPane.Allowed then
+  begin
+    ShowIrc(False);
+    ArrangeTabs;
+  end;
+  ShowRooms;
+end;
+
+procedure TMainForm.IrcShowList(Sender: TObject);
+begin
+  ShowList(True);
+end;
+
+procedure TMainForm.IrcNotice(const Title, Words: string; Window: int64);
+begin
+  if LookingAtWindow then
+    Exit;
+  PendingTarget := 'irc:' + IntToStr(Window);
+  Notify(Title, Words);
+end;
+
+{ What a row stands for: a channel, '@name', a window of My IRC, a notice. }
+procedure TMainForm.OpenKey(const Key: string);
+var
+  Item: TJSONEnum;
+  Link: string;
+begin
+  if Key.StartsWith('irc:') then
+  begin
+    ShowIrc(True);
+    IrcPane.Open(StrToInt64Def(Copy(Key, 5, MaxInt), 0));
+    ShowList(False);
+    IrcPane.FocusComposer;
+  end
+  else if Key = 'new:irc' then
+    IrcPane.AddNetwork
+  else if Key.StartsWith('note:') then
+  begin
+    Link := '';
+    for Item in Notices do
+      if IntToStr(TJSONObject(Item.Value).Get('id', 0)) = Copy(Key, 6, MaxInt) then
+        Link := TJSONObject(Item.Value).Get('link', '');
+    ApiPostAsync('/api/notices', ['id', Copy(Key, 6, MaxInt)], @NoticeSeen);
+    if not OpenInside(Link) and Link.StartsWith('/') and not Link.StartsWith('//') then
+      OpenURL(Server + Link);
+  end
+  else if Key <> '' then
+  begin
+    ShowIrc(False);
+    if (Key <> Room) or OpeningBusy then
+      OpenRoom(Key)
+    else
+      ShowList(False);
+  end;
+end;
+
+procedure TMainForm.TitleDone(Job: TApiJob);
+begin
+  if Job.Error <> '' then
+    Exit;
+  with Job.ObjectJSON do
+  try
+    SiteTitle := UTF8Copy(Get('name', ''), 1, 60);
+  finally
+    Free;
+  end;
+  SideTabs.Invalidate;
+end;
+
+procedure TMainForm.ReadNotices;
+begin
+  if (MyName <> '') and not SignInEnded and not ChatOff then
+    ApiGetAsync('/api/notices?unseen=1', @NoticesDone, 0, 'notices');
+end;
+
+procedure TMainForm.NoticeSeen(Job: TApiJob);
+begin
+  ReadNotices;
+end;
+
+procedure TMainForm.NoticesDone(Job: TApiJob);
+var
+  Answer: TJSONObject;
+  Item: TJSONEnum;
+begin
+  if Job.Error <> '' then
+    Exit;
+  Answer := Job.ObjectJSON;
+  try
+    Notices.Clear;
+    // those of My IRC are the numbers on its tab already
+    for Item in ArrayOf(Answer, 'items') do
+      if TJSONObject(Item.Value).Get('kind', '') <> 'irc' then
+        Notices.Add(Item.Value.Clone);
+  finally
+    Answer.Free;
+  end;
+  ShowRooms;
+end;
+
+procedure TMainForm.ActJumpExecute(Sender: TObject);
+begin
+  ShowList(True);
+  if JumpEdit.CanFocus then
+    JumpEdit.SetFocus;
+  JumpEdit.SelectAll;
+end;
+
+procedure TMainForm.JumpEditChange(Sender: TObject);
+begin
+  Inc(JumpSerial);
+  Jumped.Clear;
+  if (MyName <> '') and (Length(Trim(JumpEdit.Text)) >= 2) then
+    ApiGetAsync('/api/users?' + Query(['q', Trim(JumpEdit.Text)]), @JumpDone, JumpSerial, 'jump');
+  ShowRooms;
+end;
+
+procedure TMainForm.JumpDone(Job: TApiJob);
+begin
+  if (Job.Tag <> JumpSerial) or (Job.Error <> '') then
+    Exit;
+  Jumped.Free;
+  Jumped := Job.ArrayJSON;
+  ShowRooms;
+end;
+
+procedure TMainForm.JumpEditKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
+var
+  I: integer;
+  Target: string;
+begin
+  if Key = VK_ESCAPE then
+  begin
+    Key := 0;
+    JumpEdit.Clear;
+    ShowList(False);
+    if IrcTab then
+      IrcPane.FocusComposer
+    else
+      FocusComposer;
+  end
+  else if (Key = VK_DOWN) and RoomList.CanFocus then
+  begin
+    Key := 0;
+    RoomList.SetFocus;
+  end
+  else if Key = VK_RETURN then
+  begin
+    // the best match is the first one that begins with what was typed
+    Key := 0;
+    Target := '';
+    if Trim(JumpEdit.Text) = '' then
+      Exit;
+    for I := Side.Count - 1 downto 0 do
+      if (Side[I].Key <> '') and ((Target = '') or UTF8LowerCase(Side[I].Text).StartsWith(UTF8LowerCase(Trim(JumpEdit.Text)))) then
+        Target := Side[I].Key;
+    if Target = '' then
+      NoticeToast.Show('Nothing here is called ' + Trim(JumpEdit.Text) + '.')
+    else
+    begin
+      JumpEdit.Clear;
+      OpenKey(Target);
+    end;
+  end;
 end;
 
 function TMainForm.KnownStatus(const Who: string): TMemberStatus;
@@ -1791,22 +2333,28 @@ procedure TMainForm.ShowPeople;
     Html := Html + StatusDot(Status, Red(ColorToRGB(MemberList.Color)) < 128) + Escape(P.Get('name', ''));
     if Status = msAway then
       Html := Html + ' <font color="' + Hex(Muted(MemberList.Color, InkOf(MemberList.Font.Color))) + '"><small><i>away</i></small></font>';
-    MemberList.Items.Add(Html + Extra);
+    MemberList.Html.Add(Html + Extra);
     MemberNames.Add(P.Get('name', ''));
+  end;
+
+  procedure Heading(const Words: string);
+  begin
+    MemberList.Html.Add(SectionHtml(Words, MemberList.Color, InkOf(MemberList.Font.Color)));
+    MemberNames.Add('');
   end;
 
 var
   Item: TJSONEnum;
   P: TJSONObject;
   Roles, SelectedName: string;
-  FirstShown: integer;
+  FirstShown, I: integer;
 begin
   // Not beside a private conversation or an open thread.
-  MemberList.Visible := ActPeople.Checked and not InDm and not ThreadPane.Visible and not NarrowMode;
+  MemberList.Visible := ActPeople.Checked and not InDm and (SidePart = nil) and not NarrowMode;
   if MemberList.Visible and not Splitter2.Visible then
   begin
     Splitter2.Visible := True;
-    Splitter2.Left := MemberList.Left - Splitter2.Width;
+    Splitter2.Left := 0;
   end;
   Splitter2.Visible := MemberList.Visible;
   if not MemberList.Visible then
@@ -1818,23 +2366,25 @@ begin
   SelectedName := '';
   if (MemberList.ItemIndex >= 0) and (MemberList.ItemIndex < MemberNames.Count) then
     SelectedName := MemberNames[MemberList.ItemIndex];
-  MemberList.Items.BeginUpdate;
   try
-    MemberList.Items.Clear;
+    MemberList.Html.Clear;
     ClearIconUse(2);
     IconUse := 2;
     MemberNames.Clear;
-    MemberList.Items.Add(SectionHtml('HERE NOW &middot; ' + IntToStr(HereSeen.Count), MemberList.Color, InkOf(MemberList.Font.Color)));
-    MemberNames.Add('');
+    if Relayed <> nil then
+    begin
+      // nicks, not members: a click on one leads nowhere
+      PutRanks(MemberList, MemberNames, Relayed, False);
+      for I := 0 to MemberNames.Count - 1 do
+        MemberNames[I] := '';
+    end;
+    Heading('Here now &middot; ' + IntToStr(HereSeen.Count));
     for Item in HereSeen do
       Person(TJSONObject(Item.Value), '', True);
-    if Staff.Count > 0 then
-    begin
-      MemberList.Items.Add('');
-      MemberNames.Add('');
-      MemberList.Items.Add(SectionHtml('IN THIS CHANNEL', MemberList.Color, InkOf(MemberList.Font.Color)));
-      MemberNames.Add('');
-    end;
+    if (Staff.Count > 0) and (Card <> nil) and Card.Get('private', False) then
+      Heading('In this channel &middot; ' + IntToStr(Staff.Count))
+    else if Staff.Count > 0 then
+      Heading('Who runs it');
     for Item in Staff do
     begin
       P := TJSONObject(Item.Value);
@@ -1847,10 +2397,9 @@ begin
     end;
   finally
     IconUse := 0;
-    MemberList.Items.EndUpdate;
+    MemberList.HtmlChanged;
   end;
-  if (SelectedName <> '') and (MemberNames.IndexOf(SelectedName) >= 0) then
-    MemberList.ItemIndex := MemberNames.IndexOf(SelectedName);
+  MemberList.SelectName(SelectedName);
   if (FirstShown >= 0) and (FirstShown < MemberList.Items.Count) then
     MemberList.TopIndex := FirstShown;
 end;
@@ -1868,6 +2417,8 @@ begin
   finally
     Messages.EndUpdate;
   end;
+  AtNewest := True;
+  Messages.ScrollTo(MaxInt);
 end;
 
 { Shown[First] and on, added at the bottom.  Entry I of Messages is
@@ -1893,6 +2444,7 @@ end;
 function TMainForm.EntryHtml(I: integer): string;
 var
   Before, Msg: TJSONObject;
+  Html: string;
 begin
   Before := nil;
   if I > 0 then
@@ -1903,7 +2455,10 @@ begin
     Result := DayHtml(Msg);
   if (DividerId > 0) and (Msg.Get('id', 0) = DividerId) then
     Result := Result + NewMessagesHtml;
-  Result := Result + MessageHtml(Msg, Continues(Before, Msg) and (Result = ''), Previews.IsOpen(Msg), Previews.FocusId = Msg.Get('id', 0));
+  Html := MessageHtml(Msg, Continues(Before, Msg) and (Result = ''), Previews.IsOpen(Msg), Previews.FocusId = Msg.Get('id', 0), True);
+  if Msg.Get('mentions_me', False) then
+    Html := MentionHtml(Html, MyName);
+  Result := Result + Html;
   if InDm and (Msg.Get('id', 0) = SeenId) then
     Result := Result + '<p class="edited">Seen</p>';
 end;
@@ -1911,10 +2466,7 @@ end;
 function TMainForm.EntryColor(I: integer): TColor;
 begin
   Result := clNone;
-  // A mention: a wash of the selection color, so it reads in any theme;
-  // a message just jumped to, a stronger one for a moment.
-  if TJSONObject(Shown[I]).Get('mentions_me', False) then
-    Result := Mix(Messages.Color, clHighlight, 0.18);
+  // a message just jumped to, for a moment
   if (MarkId > 0) and (TJSONObject(Shown[I]).Get('id', 0) = MarkId) then
     Result := Mix(Messages.Color, clHighlight, 0.3);
 end;
@@ -1924,8 +2476,18 @@ begin
   Messages.ReplaceBlock(I, EntryHtml(I), itfHTML, EntryColor(I));
 end;
 
+{ The window, the people or the box below took room or gave it: the newest
+  message stays in sight. }
+procedure TMainForm.MessagesResize(Sender: TObject);
+begin
+  if AtNewest then
+    Messages.ScrollTo(MaxInt);
+end;
+
 procedure TMainForm.MessagesScroll(Sender: TObject);
 begin
+  if not Filling then
+    AtNewest := Messages.ScrollY >= Messages.ContentHeight - Messages.ClientHeight - 4;
   // Not while entries are being put in: an append lays the memo out at the
   // top for a moment, and older ones coming in then would shift Shown under
   // the loop that is filling it.
@@ -1945,6 +2507,11 @@ begin
   begin
     if ((Kind = 'typing') and not InDm and (RingRoom = Room)) or ((Kind = 'dmtyping') and InDm and SameText(Who, Copy(Room, 2, MaxInt))) then
       SaidTyping(Who);
+    Exit;
+  end;
+  if Kind = 'notice' then
+  begin
+    ReadNotices;
     Exit;
   end;
   if Kind = 'names' then
@@ -1999,7 +2566,7 @@ begin
       DmNews;
     end;
     Sync;
-    if ThreadPane.Visible and (RingRoom = Room) then
+    if (SidePart = ThreadPane) and (RingRoom = Room) then
       ThreadPane.Refresh;
   except
     Exit;
@@ -2066,7 +2633,7 @@ begin
   while (I > 0) and not (Typed[I] in [' ', #9, #10, #13]) do
     Dec(I);
   word := Copy(Typed, I + 1, P - I);
-  if (Length(word) < 1) or not (word[1] in ['@', '#', '/']) or ((word[1] = '/') and (I > 0)) then
+  if (Length(word) < 1) or not (word[1] in ['@', '#', '/', ':']) or ((word[1] = '/') and (I > 0)) then
   begin
     SuggestTimer.Enabled := False;
     SuggestQuery := '';
@@ -2115,8 +2682,18 @@ begin
       '/':
       begin
         for I := 0 to Commands.Count - 1 do
-          Offer(Commands.Names[I]);
+          if not InDm or (AnywhereCommands.IndexOf(Commands.Names[I]) >= 0) then
+            Offer(Commands.Names[I]);
       end;
+      ':':
+        // two letters at least, so that a colon or a smiley stays as typed
+        if Length(Rest) >= 2 then
+        begin
+          if EmojiNames.Count = 0 then
+            ApiGetAsync('/static/emoji-names.txt', @EmojiDone, 0, 'emoji');
+          for I := 0 to EmojiNames.Count - 1 do
+            Offer(EmojiNames.Names[I]);
+        end;
     end;
     while Names.Count > 8 do
       Names.Delete(Names.Count - 1);
@@ -2131,6 +2708,8 @@ begin
       for I := 0 to Names.Count - 1 do
         if Kind = '/' then
           Suggest.Items.Add('/' + Names[I] + '  ' + Commands.Values[Names[I]])
+        else if Kind = ':' then
+          Suggest.Items.Add(EmojiNames.Values[Names[I]] + '  ' + Names[I])
         else
           Suggest.Items.Add(Kind + Names[I]);
     finally
@@ -2146,6 +2725,29 @@ begin
   Suggest.Top := ComposerPanel.Top - Suggest.Height - 2;
   Suggest.Visible := True;
   Suggest.BringToFront;
+end;
+
+{ One emoji on each line and then its names, as the site keeps them. }
+procedure TMainForm.EmojiDone(Job: TApiJob);
+var
+  Line: string;
+  Parts: TStringArray;
+  I: integer;
+begin
+  if Job.Error <> '' then
+    Exit;
+  EmojiNames.Clear;
+  for Line in Job.Answer.Split([#10]) do
+  begin
+    Parts := Trim(Line).Split([' ']);
+    if (Length(Parts) < 2) or Line.StartsWith('#') then
+      Continue;
+    for I := 1 to High(Parts) do
+      if Parts[I] <> '' then
+        EmojiNames.Add(Parts[I] + '=' + Parts[0]);
+  end;
+  if Composer.Focused and (EmojiNames.Count > 0) then
+    UpdateSuggest;
 end;
 
 procedure TMainForm.SuggestTick(Sender: TObject);
@@ -2184,12 +2786,15 @@ begin
   List := Job.ArrayJSON;
   try
     Commands.Clear;
+    AnywhereCommands.Clear;
     for Item in List do
     begin
       Cmd := TJSONObject(Item.Value).Get('name', '');
       if Cmd.StartsWith('/') then
         Delete(Cmd, 1, 1);
       Commands.Values[Cmd] := TJSONObject(Item.Value).Get('usage', '');
+      if TJSONObject(Item.Value).Get('anywhere', False) then
+        AnywhereCommands.Add(Cmd);
     end;
   finally
     List.Free;
@@ -2257,49 +2862,6 @@ begin
 end;
 
 { Ctrl+K: a room or a conversation by name, from a list of them all. }
-procedure TMainForm.GoToRoomClick(Sender: TObject);
-var
-  Names: TStringList;
-  Item: TJSONEnum;
-  I, J: integer;
-  Typed: string;
-  Target: TApiTarget;
-begin
-  Target := ApiTarget;
-  Names := TStringList.Create;
-  try
-    for Item in RoomsSeen do
-      Names.Add('#' + TJSONObject(Item.Value).Get('slug', ''));
-    for Item in DmsSeen do
-      Names.Add('@' + TJSONObject(Item.Value).Get('name', ''));
-    Typed := Trim(InputComboEx('Go to channel', 'Channel or conversation (type the first letters):', Names, True));
-    if not ApiTargetCurrent(Target) then Exit;
-    if Typed = '' then
-      Exit;
-    if not (Typed.StartsWith('#') or Typed.StartsWith('@')) then
-      Typed := '#' + Typed;
-    I := Names.IndexOf(Typed);
-    if I < 0 then
-      for J := Names.Count - 1 downto 0 do
-        if AnsiStartsText(Typed, Names[J]) then
-        begin
-          I := J;
-          Break;
-        end;
-    if I < 0 then
-    begin
-      NoticeToast.Show('No channel or conversation called ' + Typed + '.');
-      Exit;
-    end;
-    if Names[I].StartsWith('#') then
-      OpenRoom(Copy(Names[I], 2, MaxInt))
-    else
-      OpenRoom(Names[I]);
-  finally
-    Names.Free;
-  end;
-end;
-
 { The unread count in the title and on the tray icon, where a taskbar or
   a tray shows it while the window is elsewhere. }
 procedure TMainForm.ShowUnread(Count: integer);
@@ -2369,10 +2931,9 @@ end;
 procedure TMainForm.ThreadClosed(Sender: TObject);
 begin
   ThreadPane.ClearThread;
-  ThreadPane.Visible := False;
-  Splitter3.Visible := False;
-  // In one column the thread stood in for the room.
-  RoomPanel.Visible := not ListInFront;
+  FindPane.Clear;
+  SidePart := nil;
+  ShowPanes;
   ShowPeople;
 end;
 
@@ -2388,6 +2949,7 @@ end;
 
 procedure TMainForm.LiveGone;
 begin
+  IrcPane.LiveLost;
   if not SignInEnded and not ChatOff and not PollingWorks then ConnectionLost(0);
 end;
 
@@ -2406,6 +2968,7 @@ begin
     ThreadPane.NoticeBar.Hide('connection');
     OutageSince := 0;
     ConnectionText := '';
+    IrcPane.Trouble := '';
     RetryBusy := False;
     if RetryDue = 0 then RetryDue := GetTickCount64 + 60000;
     LiveRetry.Enabled := LiveId = '';
@@ -2464,8 +3027,11 @@ begin
     Words := ConnectionWords(Server, RetryStatus, RetrySecondsLeft(RetryDue, GetTickCount64));
   if (Words = ConnectionText) and NoticeBar.Has('connection') and (not ThreadPane.Visible or ThreadPane.NoticeBar.Has('connection')) then Exit;
   ConnectionText := Words;
+  IrcPane.Trouble := Words;
   if SignInEnded then
   begin
+    // the way back in is over the room
+    ShowIrc(False);
     NoticeBar.ShowQuestion(Words, mtError, [mrYes, 'Sign in'], 'connection');
     if ThreadPane.Visible then
       ThreadPane.NoticeBar.ShowQuestion(Words, mtError, [mrYes, 'Sign in'], 'connection');
@@ -2557,6 +3123,7 @@ begin
     ThreadPane.NoticeBar.Hide('connection');
     OutageSince := 0;
     ConnectionText := '';
+    IrcPane.Trouble := '';
     PingTimer.Enabled := False;
     RetryDue := GetTickCount64 + 60000;
     LiveRetry.Enabled := True;
@@ -2726,6 +3293,8 @@ begin
   if SignInEnded then Exit;
   LiveRetry.Enabled := False;
   PingTimer.Enabled := True;
+  IrcPane.LiveBack;
+  ReadNotices;
   RetryBusy := False;
   RetryDue := 0;
   RetryAttempt := 0;
@@ -2733,6 +3302,7 @@ begin
   NoticeBar.Hide('connection');
   ThreadPane.NoticeBar.Hide('connection');
   ConnectionText := '';
+  IrcPane.Trouble := '';
   if (OutageSince <> 0) and (GetTickCount64 - OutageSince > 4000) then
     if ThreadPane.Visible and not RoomPanel.Visible then
       ThreadPane.NoticeToast.Show('Connected again.')
@@ -2756,6 +3326,7 @@ end;
 { The window came forward: what is on show counts as read from now. }
 procedure TMainForm.FormActivated(Sender: TObject);
 begin
+  IrcPane.Seen;
   if (MyName = '') or (Room = '') then
     Exit;
   try
@@ -2767,22 +3338,33 @@ end;
 
 procedure TMainForm.RoomListClick(Sender: TObject);
 var
-  Slug, Current: string;
+  Key: string;
 begin
-  if (RoomList.ItemIndex < 0) or (RoomList.ItemIndex >= Slugs.Count) then
+  if (RoomList.ItemIndex < 0) or (RoomList.ItemIndex >= Side.Count) then
     Exit;
-  Slug := Slugs[RoomList.ItemIndex];
-  // Against the room on its way when one is, else the one on show.
-  Current := Room;
-  if OpeningBusy then
-    Current := Opening;
-  if (Slug <> '') and (Slug <> Current) then
-    OpenRoom(Slug)
-  else if Slug <> '' then
-    ShowList(False);
-  // A heading is not a place to stay on.
-  if (Slug = '') and (Slugs.IndexOf(Room) >= 0) then
-    RoomList.ItemIndex := Slugs.IndexOf(Room);
+  Key := Side[RoomList.ItemIndex].Key;
+  if Key = '' then
+    Exit;
+  if JumpEdit.Text <> '' then
+    JumpEdit.Clear;
+  OpenKey(Key);
+end;
+
+procedure TMainForm.RoomListFold(Sender: TObject; Index: integer);
+var
+  Row: TSideRow;
+begin
+  Row := Side[Index];
+  if Row.Folded then
+    Folds.Values[Row.Fold] := '0'
+  else
+    Folds.Values[Row.Fold] := '1';
+  ShowRooms;
+end;
+
+procedure TMainForm.RoomListAdd(Sender: TObject; Index: integer);
+begin
+  IrcPane.JoinOn(StrToInt64Def(Copy(Side[Index].Key, 5, MaxInt), 0));
 end;
 
 function TMainForm.SidebarRoom(const Slug: string): TJSONObject;
@@ -2799,9 +3381,14 @@ procedure TMainForm.RoomListMenu(Sender: TObject; Index: integer; const MenuPosi
 var
   Available: TRowActions;
 begin
-  if (MyName = '') or (Index < 0) or (Index >= Slugs.Count) or (Slugs[Index] = '') then
+  if (MyName = '') or (Index < 0) or (Index >= Side.Count) or (Side[Index].Key = '') then
     Exit;
-  RowTarget := Slugs[Index];
+  RowTarget := Side[Index].Key;
+  if RowTarget.StartsWith('irc:') then
+  begin
+    IrcPane.PopWindowMenu(StrToInt64Def(Copy(RowTarget, 5, MaxInt), 0), MenuPosition.X, MenuPosition.Y);
+    Exit;
+  end;
   RowEpoch := ApiEpoch;
   Available := RowActions(SidebarRoom(RowTarget), RowTarget.StartsWith('@'));
   RowLeaveItem.Visible := raLeave in Available;
@@ -2818,7 +3405,6 @@ begin
   RowNotifyAllItem.Enabled := not RowActionBusy;
   if Available <> [] then
     RowMenu.PopUp(MenuPosition.X, MenuPosition.Y);
-  RoomList.ItemIndex := Slugs.IndexOf(Room);
 end;
 
 procedure TMainForm.RowActionClick(Sender: TObject);
@@ -2959,6 +3545,7 @@ end;
 
 procedure TMainForm.ActPeopleExecute(Sender: TObject);
 begin
+  IrcPane.PeopleOn := ActPeople.Checked;
   ShowPeople;
 end;
 
@@ -2968,9 +3555,9 @@ var
   I, Id: integer;
 begin
   // an address from the server's HTML carries the path the site sits under: handled without it
-  if SiteLocal(LinkName) <> LinkName then
+  if LocalLink(LinkName) <> LinkName then
   begin
-    MessagesLinkClick(Sender, LineIndex, SiteLocal(LinkName));
+    MessagesLinkClick(Sender, LineIndex, LocalLink(LinkName));
     Exit;
   end;
   if LinkName.StartsWith('preview:') then
@@ -3000,7 +3587,7 @@ begin
         JumpStep;
         Exit;
       end;
-    NoticeToast.Show('That message is further back.');
+    NoticeToast.Show('That message is older than the ones shown here.');
   end
   else if LinkName = 'beam:' then
     OpenURL(Server + '/dm/' + Copy(Room, 2, MaxInt))   // a beam is the website's job
@@ -3010,14 +3597,122 @@ begin
   begin
     OpenThreadOn(StrToIntDef(Copy(LinkName, 8, MaxInt), 0));
   end
-  else if LinkName.StartsWith('/p/') then
-    OpenRoom(Copy(LinkName, 4, MaxInt))
-  else if LinkName.StartsWith('/u/') then
-    ShowProfile(DecodeURLElement(Copy(LinkName, 4, MaxInt)), MyName)
+  else if LinkName.StartsWith('ignored:') then
+  begin
+    // opened to read anyway
+    Id := StrToIntDef(Copy(LinkName, 9, MaxInt), 0);
+    for I := 0 to Shown.Count - 1 do
+      if TJSONObject(Shown[I]).Get('id', 0) = Id then
+      begin
+        TJSONObject(Shown[I]).Booleans['ignored'] := False;
+        PutEntry(I);
+        Break;
+      end;
+  end
+  else if OpenInside(LinkName) then
+    Exit
   else if LinkName.StartsWith('/') then
     OpenURL(Server + LinkName)
   else if WebAddress(LinkName) then
     OpenURL(LinkName);
+end;
+
+{ An address on this server without the server's own part, so /p/..., /m/...;
+  any other address as it is. }
+function TMainForm.LocalLink(const Link: string): string;
+begin
+  Result := Link;
+  if (Server <> '') and StartsText(Server + '/', Link) then
+    Result := Copy(Link, Length(Server) + 1, MaxInt)
+  else
+    Result := SiteLocal(Link);
+end;
+
+{ What this program shows itself: a channel, a message, a private
+  conversation, a profile, and files the browser has no right to.  False for
+  the rest, which is the browser's. }
+function TMainForm.OpenInside(const Link: string): boolean;
+var
+  Path, Who, FileToken, FileName: string;
+  Cut: integer;
+begin
+  Result := True;
+  Path := LocalLink(Link);
+  if FileOfLink(Path, FileToken, FileName) then
+  begin
+    // a public channel's files show in the browser; elsewhere they need the
+    // member's sign-in, which the browser does not have
+    Result := InDm or (Card = nil) or Card.Get('private', False);
+    if Result then
+      SavePlain(FileToken, FileName);
+    Exit;
+  end;
+  Cut := PosSet(['?', '#'], Path);
+  if Cut > 0 then
+    Path := Copy(Path, 1, Cut - 1);
+  Who := '';
+  if Path.StartsWith('/dm/') or Path.StartsWith('/u/') then
+    Who := DecodeURLElement(Copy(Path, Pos('/', Path, 2) + 1, MaxInt));
+  if Path.StartsWith('/p/') and (Length(Path) > 3) and (Pos('/', Path, 4) = 0) then
+    OpenRoom(Copy(Path, 4, MaxInt))
+  else if Path.StartsWith('/m/') and (StrToIntDef(Copy(Path, 4, MaxInt), 0) > 0) then
+    OpenMessage(StrToInt(Copy(Path, 4, MaxInt)))
+  else if Path.StartsWith('/dm/') and (Who <> '') and not SameText(Who, MyName) then
+    OpenRoom('@' + Who)
+  else if Path.StartsWith('/u/') and (Who <> '') then
+    ShowProfile(Who, MyName)
+  else
+    Result := False;
+end;
+
+{ Links in what was found or is pinned: the same as in the channel. }
+procedure TMainForm.FindLinkClick(Sender: TObject; LineIndex: integer; const LinkName: string);
+begin
+  if IrcTab or not OpenInside(LinkName) then
+    FindPane.ResultsLinkClick(Sender, LineIndex, LocalLink(LinkName));
+end;
+
+{ A link to one message: the server says which channel it is in, and whether
+  it is a reply in a thread. }
+procedure TMainForm.OpenMessage(Id: integer);
+begin
+  if SignInEnded or ReauthPending or ChatOff then Exit;
+  ApiGetAsync('/api/thread?' + Query(['id', IntToStr(Id)]), @MessageFound, Id, 'open-message');
+end;
+
+procedure TMainForm.MessageFound(Job: TApiJob);
+var
+  List: TJSONArray;
+  Slug, Picked: string;
+  Root: integer;
+begin
+  if Job.Error <> '' then
+  begin
+    ShowJobError(Job, 'open-message');
+    Exit;
+  end;
+  List := Job.ArrayJSON;
+  try
+    if List.Count = 0 then
+    begin
+      NoticeToast.Show('That message is gone.');
+      Exit;
+    end;
+    Slug := List.Objects[0].Get('room', '');
+    Root := List.Objects[0].Get('parent', 0);
+  finally
+    List.Free;
+  end;
+  NoticeBar.Hide('open-message');
+  if IrcTab then
+    ShowIrc(False);
+  if Root > 0 then
+  begin
+    Picked := Slug;
+    FollowLink(Picked, 'thread:' + Slug + ':' + IntToStr(Root));
+  end
+  else
+    JumpToMessage(Slug, Job.Tag);
 end;
 
 procedure TMainForm.MessagesKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
@@ -3143,7 +3838,7 @@ procedure TMainForm.PictureDropped(const Path: string);
 begin
   Messages.ResourceChanged(Path);
   ThreadPane.PictureArrived(Path);
-  FindPictureArrived(Path);
+  FindPane.PictureArrived(Path);
 end;
 
 procedure TMainForm.Fetched(const Path: string; Bytes: TBytes; FetchTag: integer);
@@ -3160,6 +3855,11 @@ begin
     SuggestTimer.Enabled := False;
     SuggestQuery := '';
     Inc(SuggestGen);
+  end;
+  if IsPasteKey(Key, Shift) and PasteFiles then
+  begin
+    Key := 0;
+    Exit;
   end;
   // With suggestions showing: Up and Down pick, Tab and Enter take, Esc closes.
   if Suggest.Visible then
@@ -3182,7 +3882,7 @@ begin
   if (Key = VK_UP) and (Composer.Text = '') then
   begin
     I := Shown.Count - 1;
-    while (I >= 0) and (TJSONObject(Shown[I]).Get('name', '') <> MyName) do
+    while (I >= 0) and ((TJSONObject(Shown[I]).Get('name', '') <> MyName) or TJSONObject(Shown[I]).Get('deleted', False)) do
       Dec(I);
     if I >= 0 then
     begin
@@ -3214,7 +3914,7 @@ end;
 
 procedure TMainForm.ActSendExecute(Sender: TObject);
 var
-  Typed, Answered: string;
+  Typed, Answered, Who, Words: string;
 begin
   if SignInEnded or ReauthPending or ChatOff or Sending or (Uploading > 0) or OpeningBusy or not CanTalk then
     Exit;
@@ -3222,14 +3922,24 @@ begin
     Exit;
   if not InDm and (EditingId > 0) and (Trim(Composer.Text) = '') then
     Exit;
+  HideNote;
+  NoticeBar.Hide('command');
   try
     Typed := Composer.Text;
     if InDm and (EditingId > 0) then
       SendDmEdit(Typed)
-    else if (EditingId = 0) and (Typed.StartsWith('/msg ') or Typed.StartsWith('/query ')) then
-      StartConversation(Typed)
+    else if (EditingId = 0) and ConversationCommand(Typed, Who, Words) then
+    begin
+      if Who = '' then
+        NoticeBar.Show('Use: /msg name text', mtInformation, [], 'command')
+      else
+        StartConversation(Who, Words);
+    end
     else if InDm then
-      SendDm(Typed)
+    begin
+      if not SendDmCommand(Typed) then
+        SendDm(Typed);
+    end
     else if EditingId > 0 then
     begin
       Sending := True;
@@ -3267,6 +3977,76 @@ begin
   end;
 end;
 
+{ In a private conversation a command goes to the server alone, as on the web
+  page: nothing of it reaches the other member, and files attached and the
+  answer being written stay.  False for an ordinary message, which a line
+  that starts with a slash but is no command of this server's also is. }
+function TMainForm.SendDmCommand(const Typed: string): boolean;
+var
+  Command, Rest: string;
+begin
+  Result := SplitCommand(Typed, Command, Rest) and (Command <> '') and not ((Command = 'me') and (Rest <> ''));
+  if not Result then
+    Exit;
+  if Commands.Count = 0 then
+  begin
+    // not yet known what is a command here: nothing is sent by mistake
+    NoticeBar.Show('The list of commands has not loaded yet, so this was not sent. Try again in a moment.', mtWarning, [], 'command');
+    ApiGetAsync('/api/commands', @CommandsDone, 0, 'commands');
+    Exit;
+  end;
+  Result := Commands.IndexOfName(Command) >= 0;
+  if not Result then
+    Exit;
+  Sending := True;
+  SentText := Typed;
+  SentRoom := Room;
+  SentAttach := -1;
+  SentReplySerial := -1;
+  ApiPostAsync('/api/post', ['body', Typed], @PostDone, RoomGen);
+end;
+
+{ What a command answers is for this member only (/help, /whois...); it
+  stays over the box until it is closed or the next message is sent. }
+procedure TMainForm.ShowCommandAnswer(const Info: string);
+begin
+  if Info <> '' then
+    ShowNote(NotePanel, NoteText, ComposerPanel, Info, RoomPanel.ClientHeight);
+end;
+
+procedure TMainForm.HideNote;
+begin
+  NotePanel.Visible := False;
+  NoteText.Clear;
+end;
+
+procedure TMainForm.NoteCloseButtonClick(Sender: TObject);
+begin
+  HideNote;
+  FocusComposer;
+end;
+
+{ Where a command leads; '/' is for a channel that is no longer this
+  member's (/part). }
+procedure TMainForm.OpenGo(const Go: string);
+begin
+  if Go = '/' then
+    OpenRoom('')
+  else if (Go <> '') and not OpenInside(Go) and Go.StartsWith('/') and not Go.StartsWith('//') then
+    OpenURL(Server + Go);
+end;
+
+procedure TMainForm.ThreadCommand(const Info, Go: string);
+begin
+  OpenGo(Go);
+  ShowCommandAnswer(Info);
+end;
+
+procedure TMainForm.ThreadTrouble(const Words: string);
+begin
+  NoticeBar.Show(Words, mtError, [], 'thread');
+end;
+
 procedure TMainForm.PostDone(Job: TApiJob);
 var
   Answer: TJSONObject;
@@ -3283,16 +4063,13 @@ begin
   SentAccepted;
   Answer := Job.ObjectJSON;
   try
-    // What a command answers is for this member only (/help, /whois...).
-    if Answer.Get('info', '') <> '' then
-      NoticeToast.Show(Answer.Get('info', ''));
     Go := Answer.Get('go', '');
-    if (Job.Tag = RoomGen) and Go.StartsWith('/p/') then
-      OpenRoom(Copy(Go, 4, MaxInt))
-    else if (Job.Tag = RoomGen) and (Go = '/') then
-      OpenRoom('')   // /part: the room is no longer this member's
-    else if Job.Tag = RoomGen then
-      Sync;
+    if Job.Tag = RoomGen then
+      if Go <> '' then
+        OpenGo(Go)
+      else
+        Sync;
+    ShowCommandAnswer(Answer.Get('info', ''));
   finally
     Answer.Free;
   end;
@@ -3320,6 +4097,14 @@ var
 begin
   Result := True;
   if (MyKey <> nil) or (KeyPromptGeneration = RoomGen) then Exit;
+  if not HasPassword or not HasLockKey then
+  begin
+    // no password to ask for, unless it was set since
+    KeyGeneration := RoomGen;
+    KeyAnswer := Job.Answer;
+    ApiGetAsync('/api/me', @KeyStateDone, RoomGen);
+    Exit(False);
+  end;
   KeyPromptGeneration := RoomGen;
   Password := '';
   try
@@ -3334,6 +4119,59 @@ begin
     Result := False;
   finally
     WipeText(Password);
+  end;
+end;
+
+{ Why a locked conversation cannot be read or written here, and what to do. }
+function TMainForm.KeyAdvice: string;
+begin
+  if not HasPassword then
+    Result := 'This conversation is locked, and your account has no password to open it with. Set one in File > Settings, under Account, then open the conversation again.'
+  else if not HasLockKey then
+    Result := 'This conversation is locked, and your account is not set up for that yet. Press "Set up locked conversations" in File > Settings, under Account, then open the conversation again.'
+  else
+    Result := 'This conversation is locked. Open it again and enter your password.';
+end;
+
+procedure TMainForm.KeyStateDone(Job: TApiJob);
+var
+  Answer: TJSONObject;
+begin
+  if (Job.Tag <> RoomGen) or (Job.Tag <> KeyGeneration) then Exit;
+  if Job.Error = '' then
+  begin
+    Answer := Job.ObjectJSON;
+    try
+      HasPassword := Answer.Get('password', True);
+      HasLockKey := Answer.Get('wrapped', '') <> '';
+    finally
+      Answer.Free;
+    end;
+  end
+  else
+    ShowJobError(Job, 'havemykey');
+  // still none: the conversation opens with its messages locked
+  if (Job.Error <> '') or not HasPassword or not HasLockKey then
+    KeyPromptGeneration := RoomGen;
+  ResumeDm(Job);
+  if (Job.Error = '') and (Job.Tag = RoomGen) and (KeyPromptGeneration = RoomGen) and (not HasPassword or not HasLockKey) then
+    NoticeBar.Show(KeyAdvice, mtInformation, [], 'key');
+end;
+
+{ The conversation opens with the answer put aside while the key was seen to. }
+procedure TMainForm.ResumeDm(Job: TApiJob);
+var
+  Resume: TApiJob;
+begin
+  Resume := TApiJob.Create;
+  try
+    Resume.Answer := KeyAnswer;
+    Resume.Tag := Job.Tag;
+    Resume.Epoch := Job.Epoch;
+    KeyAnswer := '';
+    DmDone(Resume);
+  finally
+    Resume.Free;
   end;
 end;
 
@@ -3370,7 +4208,6 @@ end;
 procedure TMainForm.MyKeyDone(Job: TApiJob);
 var
   Answer: TJSONObject;
-  Resume: TApiJob;
 begin
   if (Job.Tag <> RoomGen) or (Job.Tag <> KeyGeneration) then Exit;
   try
@@ -3389,16 +4226,7 @@ begin
     WipeBytes(KeyWrap);
     WipeText(KeyPassword);
   end;
-  Resume := TApiJob.Create;
-  try
-    Resume.Answer := KeyAnswer;
-    Resume.Tag := Job.Tag;
-    Resume.Epoch := Job.Epoch;
-    KeyAnswer := '';
-    DmDone(Resume);
-  finally
-    Resume.Free;
-  end;
+  ResumeDm(Job);
 end;
 
 { A private message opened when it is locked and the key is here, then made
@@ -3558,6 +4386,71 @@ begin
   end;
 end;
 
+{ A file from a place only members see: fetched from the server signed in to,
+  the sign-in in the request's header and never in the address, and saved
+  where the member says.  Nothing is opened or started. }
+procedure TMainForm.SavePlain(const FileToken, Suggested: string);
+var
+  Context: TSealedDownload;
+  Target: TApiTarget;
+begin
+  if SignInEnded or ReauthPending or (DownloadPending.IndexOf(FileToken) >= 0) then Exit;
+  Target := ApiTarget;
+  SaveDialog1.FileName := Suggested;
+  if not SaveDialog1.Execute or not ApiTargetCurrent(Target) then Exit;
+  if Downloads.IndexOf('file:' + FileToken) >= 0 then
+  begin
+    WritePlain(FileToken, SaveDialog1.FileName);
+    Exit;
+  end;
+  Context := TSealedDownload.Create;
+  try
+    Context.FileToken := FileToken;
+    Context.FileName := SaveDialog1.FileName;
+    DownloadPending.Add(FileToken);
+    ApiBytesAsync('/f/' + FileToken + '/' + EncodeURLElement(Suggested), @PlainDone, 0, '', Context);
+    Context := nil;
+    NoticeToast.Show('Fetching ' + Suggested + '...');
+  finally
+    Context.Free;
+  end;
+end;
+
+procedure TMainForm.PlainDone(Job: TApiJob);
+var
+  Context: TSealedDownload;
+  I: integer;
+begin
+  Context := TSealedDownload(Job.Payload);
+  I := DownloadPending.IndexOf(Context.FileToken);
+  if I >= 0 then DownloadPending.Delete(I);
+  if Job.Error <> '' then
+  begin
+    ShowJobError(Job, 'savefile');
+    Exit;
+  end;
+  // kept until it is on disk: some files can be fetched only once
+  Downloads.AddObject('file:' + Context.FileToken, Job.Data);
+  Job.Data := nil;
+  WritePlain(Context.FileToken, Context.FileName);
+end;
+
+procedure TMainForm.WritePlain(const FileToken, FileName: string);
+var
+  I: integer;
+begin
+  I := Downloads.IndexOf('file:' + FileToken);
+  try
+    TBytesStream(Downloads.Objects[I]).SaveToFile(FileName);
+    Downloads.Delete(I);
+    NoticeBar.Hide('savefile');
+    NoticeToast.Show('Saved as ' + ExtractFileName(FileName) + '.');
+  except
+    on E: Exception do
+      NoticeBar.Show('The file could not be saved: ' + E.Message + ' Click it again to save it somewhere else.', mtError, [], 'savefile');
+  end;
+end;
+
 function TMainForm.InDm: boolean;
 begin
   Result := Room.StartsWith('@');
@@ -3654,11 +4547,16 @@ begin
     WipeBytes(ConversationKey);
   end;
   Staff.Clear;
+  FreeAndNil(Relayed);
   HereSeen.Clear;
   if DmLocked and (DmKey <> nil) then
     ShowHeader(IconFor(DmAvatar(Who), Who, True), Who, 'Locked: only the two of you can read it.')
+  else if DmLocked and not HasPassword then
+    ShowHeader(IconFor(DmAvatar(Who), Who, True), Who, 'Locked: your account needs a password first (File > Settings, Account).')
+  else if DmLocked and not HasLockKey then
+    ShowHeader(IconFor(DmAvatar(Who), Who, True), Who, 'Locked: set up locked conversations first (File > Settings, Account).')
   else if DmLocked then
-    ShowHeader(IconFor(DmAvatar(Who), Who, True), Who, 'Locked: open it again and give your password.')
+    ShowHeader(IconFor(DmAvatar(Who), Who, True), Who, 'Locked: open it again and enter your password.')
   else
     ShowHeader(IconFor(DmAvatar(Who), Who, True), Who, 'A private conversation.');
   Caption := Who + ' - Exedra';
@@ -3673,7 +4571,7 @@ end;
 { Whether the member can be looking at the window. }
 function TMainForm.Looking: boolean;
 begin
-  Result := Application.Active and (WindowState <> wsMinimized);
+  Result := not IrcTab and Application.Active and (WindowState <> wsMinimized);
 end;
 
 { The path for a read of a private conversation.  Away from the window the
@@ -3878,7 +4776,7 @@ var
   I: integer;
 begin
   if DmLocked and (DmKey = nil) then
-    raise Exception.Create('This conversation is locked. Open it again and give your password.');
+    raise Exception.Create(KeyAdvice);
   // a file attached before the conversation was locked, or unlocked, was
   // sent up the other way
   for I := 0 to Attached.Count - 1 do
@@ -3938,11 +4836,11 @@ var
   Iv, Data: string;
 begin
   if DmLocked and (DmKey = nil) then
-    raise Exception.Create('This conversation is locked. Open it again and give your password.');
+    raise Exception.Create(KeyAdvice);
   // The conversation was unlocked since: sending the edit now would put a
   // message the server could never read where it can read it.
   if EditSealed and not DmLocked then
-    raise Exception.Create('This message was sent locked, and the conversation is not locked now. Lock it again to change the message.');
+    raise Exception.Create('This message was sent while the conversation was locked, and the conversation is not locked now. Lock the conversation again to change the message.');
   Payload := DmEditPayload(EditPayload, Words);
   try
     Sending := True;
@@ -3984,6 +4882,8 @@ begin
   NoticeBar.Hide('send-error');
   if Trim(StringReplace(Drafts.Values[SentRoom], #1, LineEnding, [rfReplaceAll])) = Trim(SentText) then
     Drafts.Values[SentRoom] := '';
+  if (LineTyped <> '') and (SentText = LineWords) then
+    LineArrived;
   if (Room <> SentRoom) or OpeningBusy then
     Exit;
   if Trim(Composer.Text) = Trim(SentText) then
@@ -3996,11 +4896,13 @@ procedure TMainForm.AttachButtonClick(Sender: TObject);
 var
   Target: TApiTarget;
   Generation: integer;
+  Path: string;
 begin
   Target := ApiTarget;
   Generation := RoomGen;
   if OpenDialog1.Execute and ApiTargetCurrent(Target) and (Generation = RoomGen) then
-    AttachFile(OpenDialog1.FileName);
+    for Path in OpenDialog1.Files do
+      AttachFile(Path);
 end;
 
 procedure TMainForm.ComposerDropFiles(Sender: TObject; Files: TStrings; X, Y: integer);
@@ -4019,32 +4921,84 @@ begin
   TypingLabel.Caption := 'Dropping files: ' + Message;
 end;
 
-{ Uploaded now, sent with the next message; sealed first in a locked
-  conversation. }
 procedure TMainForm.AttachFile(const FileName: string);
 var
-  Plain, Data: TBytesStream;
+  Plain: TBytesStream;
+begin
+  Plain := TBytesStream.Create;
+  try
+    try
+      Plain.LoadFromFile(FileName);
+      AttachData(ExtractFileName(FileName), Plain);
+    except
+      on E: Exception do ShowError(E, 'attachfile');
+    end;
+  finally
+    Plain.Free;
+  end;
+end;
+
+{ Files or a picture on the clipboard go with the message.  False when it
+  holds neither, or text: the box pastes that itself. }
+function TMainForm.PasteFiles: boolean;
+var
+  Paths: TStringList;
+  Picture: TBytesStream;
+  Path, PictureName: string;
+begin
+  Result := False;
+  Picture := nil;
+  Paths := TStringList.Create;
+  try
+    try
+      Result := PastedFiles(Paths);
+      for Path in Paths do
+        AttachFile(Path);
+      if not Result then
+      begin
+        Picture := PastedPicture(PictureName);
+        Result := Picture <> nil;
+        if Result then
+          AttachData(PictureName, Picture);
+      end;
+    except
+      on E: Exception do ShowError(E, 'attachfile');
+    end;
+  finally
+    Picture.Free;
+    Paths.Free;
+  end;
+end;
+
+{ Uploaded now, sent with the next message; sealed first in a locked
+  conversation. }
+procedure TMainForm.AttachData(const AName: string; Plain: TBytesStream);
+var
+  Data: TBytesStream;
   Iv: string;
   Context: TJSONObject;
 begin
   if SignInEnded or ReauthPending or ChatOff then Exit;
-  if OpeningBusy or not CanTalk or (EditingId > 0) then Exit;
-  if InDm and DmLocked and (DmKey = nil) then
+  if EditingId > 0 then
   begin
-    NoticeToast.Show('This conversation is locked. Open it again and give your password, then attach the file.');
+    NoticeToast.Show('A file cannot be added to a message that is being edited.');
     Exit;
   end;
-  Plain := TBytesStream.Create;
+  if OpeningBusy or not CanTalk or not RoomCan('upload') then Exit;
+  if InDm and DmLocked and (DmKey = nil) then
+  begin
+    NoticeBar.Show(KeyAdvice, mtInformation, [], 'key');
+    Exit;
+  end;
   Context := TJSONObject.Create;
   try
     try
-      Plain.LoadFromFile(FileName);
       if InDm and DmLocked and (DmKey <> nil) then
       begin
         Data := TBytesStream.Create(SealBytes(DmKey, Copy(Plain.Bytes, 0, Plain.Size), Iv));
         try
           Context.Add('iv', Iv);
-          Context.Add('name', ExtractFileName(FileName));
+          Context.Add('name', AName);
           Context.Add('size', Plain.Size);
           ApiUploadAsync('sealed', Data, True, False, ExpiryValue(FileExpiryBox.ItemIndex), '', @UploadDone, UploadGen, Context.AsJSON);
         finally
@@ -4052,7 +5006,7 @@ begin
         end;
       end
       else
-        ApiUploadAsync(ExtractFileName(FileName), Plain, False, False,
+        ApiUploadAsync(AName, Plain, False, False,
           ExpiryValue(FileExpiryBox.ItemIndex), '', @UploadDone, UploadGen);
       Inc(Uploading);
       ShowRoomMenu;
@@ -4061,7 +5015,6 @@ begin
     end;
   finally
     Context.Free;
-    Plain.Free;
   end;
 end;
 
@@ -4107,16 +5060,17 @@ begin
 end;
 
 procedure TMainForm.ComposerChange(Sender: TObject);
+var
+  At: integer;
 begin
   if SignInEnded then Exit;
   if not CanTalk then
     Exit;
-  // GTK puts the Enter that sent in as a line break all the same, after
-  // the key handlers; it is taken out again while the send is on its way.
-  if Sending and (Composer.Text = SentText + LineEnding) then
+  // taken out again while the send is on its way
+  if Sending and EnterSlippedIn(Composer.Text, SentText, At) then
   begin
     Composer.Text := SentText;
-    Composer.SelStart := UTF8Length(SentText);
+    Composer.SelStart := At;
     Exit;
   end;
   UpdateSuggest;
@@ -4154,6 +5108,8 @@ var
   P: TPoint;
   Msg: TJSONObject;
   Mine: boolean;
+  Reaction: TJSONEnum;
+  Entry: TMenuItem;
 begin
   P := Messages.ScreenToClient(MessageMenu.PopupPoint);
   MenuEntry := Messages.EntryAt(P.X, P.Y);
@@ -4166,7 +5122,18 @@ begin
   Mine := (Msg <> nil) and SameText(Msg.Get('name', ''), MyName) and not Msg.Get('deleted', False);
   ReactItem.Enabled := (Msg <> nil) and not OpeningBusy and not Msg.Get('deleted', False) and ((InDm and SiteCan('react')) or (not InDm and RoomCan('react')));
   FillReactMenu(ReactItem, MyReactions, Msg, @ReactClick);
-  AnswerItem.Enabled := (Msg <> nil) and CanTalk and not OpeningBusy and (EditingId = 0) and (Msg.Get('body', '') <> '');
+  ReactedItem.Clear;
+  if (Msg <> nil) and not Msg.Get('deleted', False) then
+    for Reaction in ArrayOf(Msg, 'reactions') do
+    begin
+      Entry := TMenuItem.Create(ReactedItem);
+      Entry.Caption := TJSONObject(Reaction.Value).Get('r', '') + '  ' + IntToStr(TJSONObject(Reaction.Value).Get('n', 0));
+      Entry.Hint := TJSONObject(Reaction.Value).Get('r', '');
+      Entry.OnClick := @ReactedClick;
+      ReactedItem.Add(Entry);
+    end;
+  ReactedItem.Visible := ReactedItem.Count > 0;
+  AnswerItem.Enabled := (Msg <> nil) and CanTalk and not OpeningBusy and (EditingId = 0) and not Msg.Get('deleted', False) and (AnswerWords(Msg) <> '');
   PinItem.Enabled := (Msg <> nil) and not InDm and not Msg.Get('deleted', False) and RoomCan('pin');
   if (Msg <> nil) and Msg.Get('pinned', False) then
     PinItem.Caption := 'Unpin'
@@ -4176,9 +5143,54 @@ begin
   CopyItem.Enabled := Msg <> nil;
   CopyLinkItem.Visible := not InDm;
   CopyLinkItem.Enabled := Msg <> nil;
-  EditItem.Enabled := Mine and SiteCan('edit-own') and not OpeningBusy and (not InDm or (Msg.Find('dm_payload') is TJSONObject));
+  EditItem.Enabled := Mine and not AsSent and SiteCan('edit-own') and not OpeningBusy and (not InDm or (Msg.Find('dm_payload') is TJSONObject));
   // A moderator takes down anyone's.
-  DeleteItem.Enabled := MayDeleteMessage(Msg, MyName, InDm, RoomCan('delete-any'), SiteCan('delete-own'));
+  DeleteItem.Enabled := not AsSent and MayDeleteMessage(Msg, MyName, InDm, RoomCan('delete-any'), SiteCan('delete-own'));
+end;
+
+procedure TMainForm.ReactedClick(Sender: TObject);
+var
+  Path: string;
+begin
+  if MenuMessage = nil then
+    Exit;
+  Path := '/api/reacted?';
+  if InDm then
+    Path := '/api/dm/reacted?';
+  ApiGetAsync(Path + Query(['id', IntToStr(MenuMessage.Get('id', 0)), 'r', TMenuItem(Sender).Hint]), @ReactedDone, RoomGen);
+  ReactedWith := TMenuItem(Sender).Hint;
+end;
+
+procedure TMainForm.ReactedDone(Job: TApiJob);
+var
+  Answer: TJSONObject;
+  Item: TJSONEnum;
+  Words: string;
+begin
+  if Job.Tag <> RoomGen then
+    Exit;
+  if Job.Error <> '' then
+  begin
+    if not Job.ErrorHandled then
+      NoticeToast.Show(Job.Error);
+    Exit;
+  end;
+  Answer := Job.ObjectJSON;
+  try
+    Words := '';
+    for Item in ArrayOf(Answer, 'names') do
+    begin
+      if Words <> '' then
+        Words := Words + ', ';
+      Words := Words + Item.Value.AsString;
+    end;
+    if Answer.Get('more', 0) > 0 then
+      Words := Words + ' and ' + IntToStr(Answer.Get('more', 0)) + ' more';
+  finally
+    Answer.Free;
+  end;
+  if Words <> '' then
+    NoticeToast.Show(ReactedWith + '  ' + Words);
 end;
 
 procedure TMainForm.ReactClick(Sender: TObject);
@@ -4286,9 +5298,9 @@ var
   Msg, Reply: TJSONObject;
 begin
   Msg := MenuMessage;
-  if OpeningBusy or not CanTalk or (EditingId > 0) or (Msg = nil) or (Msg.Get('body', '') = '') then
+  if OpeningBusy or not CanTalk or (EditingId > 0) or (Msg = nil) or Msg.Get('deleted', False) or (AnswerWords(Msg) = '') then
     Exit;
-  Reply := TJSONObject.Create(['id', Msg.Get('id', 0), 'from', Msg.Get('name', ''), 'text', DmReplyText(DmActionText(Msg.Get('name', ''), Msg.Get('body', '')))]);
+  Reply := TJSONObject.Create(['id', Msg.Get('id', 0), 'from', Msg.Get('name', ''), 'text', AnswerWords(Msg)]);
   try
     ClearAnswer;
     DmReply := CheckedDmReply(Reply);
@@ -4312,6 +5324,17 @@ begin
   PostThenSync('/api/pin', ['id', IntToStr(MenuMessage.Get('id', 0))]);
 end;
 
+{ A channel one cannot write in shows one line of why, not a box with dead
+  buttons. }
+procedure TMainForm.ArrangeComposer;
+begin
+  ButtonBox.Visible := CanTalk or ChatOff or (Room = '');
+  if not ButtonBox.Visible then
+    ComposerPanel.Height := Scale96ToFont(40)
+  else if ComposerPanel.Height < ComposerBase then
+    ComposerPanel.Height := ComposerBase;
+end;
+
 { What the Room menu offers: a room is searched and has pins, a private
   conversation can be locked or unlocked. }
 procedure TMainForm.ShowRoomMenu;
@@ -4327,7 +5350,7 @@ begin
   else
   begin
     ActFind.Caption := 'Search the channel''s history...';
-    ActFind.Hint := 'Ask the server for every message in this channel with these words (Ctrl+Shift+F)';
+    ActFind.Hint := 'Search every message in this channel (Ctrl+Shift+F)';
   end;
   ActPins.Enabled := (Room <> '') and not InDm;
   ActLock.Enabled := InDm and not OpeningBusy;
@@ -4346,7 +5369,8 @@ begin
   CanTalk := not ChatOff and (Room <> '') and (InDm or (Card = nil) or Card.Get('can_start', True));
   WhyNot := '';
   if not CanTalk and (Card <> nil) then
-    WhyNot := Card.Get('why_not', 'Posting is not open to you here.');
+    WhyNot := Card.Get('why_not', 'You are not allowed to post here.');
+  ArrangeComposer;
   ActSend.Enabled := CanTalk and not OpeningBusy and (Uploading = 0);
   AttachButton.Enabled := CanTalk and not OpeningBusy and (EditingId = 0) and RoomCan('upload');
   if DmLocked then
@@ -4356,27 +5380,35 @@ begin
 end;
 
 { /msg name text, as on the web page: the conversation opens, and the text
-  goes to it. }
-procedure TMainForm.StartConversation(const Command: string);
-var
-  Rest, Who: string;
+  goes to it.  The line stays as the draft of the channel or thread it was
+  typed in until the server has the words. }
+procedure TMainForm.StartConversation(const Who, Words: string; FromThread: integer);
 begin
-  Rest := Trim(Copy(Command, Pos(' ', Command) + 1, MaxInt));
-  Who := Rest;
-  if Pos(' ', Rest) > 0 then
-    Who := Copy(Rest, 1, Pos(' ', Rest) - 1);
-  Rest := Trim(Copy(Rest, Length(Who) + 1, MaxInt));
-  Who := Who.TrimLeft(['@']);
-  if Who = '' then
-    raise Exception.Create('Use: /msg name text');
-  Composer.Clear;
-  AfterOpen := Rest;
+  NoticeBar.Hide('afteropen');
+  LineTyped := Composer.Text;
+  if FromThread > 0 then
+    LineTyped := ThreadPane.ReplyBox.Text;
+  LineWords := Words;
+  LineRoom := Room;
+  LineThread := FromThread;
+  AfterOpen := Words;
   AfterOpenFor := '@' + Who;
-  OpenRoom('@' + Who);
+  OpenRoom(AfterOpenFor);
+end;
+
+procedure TMainForm.ThreadConversation(const Who, Words: string);
+begin
+  StartConversation(Who, Words, ThreadPane.RootId);
 end;
 
 procedure TMainForm.ActFindHereExecute(Sender: TObject);
 begin
+  if IrcTab then
+  begin
+    IrcPane.Lines.SetFocus;
+    IrcPane.Lines.ShowFindBar;
+    Exit;
+  end;
   Messages.SetFocus;
   Messages.ShowFindBar;
 end;
@@ -4399,31 +5431,80 @@ begin
     OpenRoom(Room);
 end;
 
-{ A name in the People panel opens a private conversation with them. }
-procedure TMainForm.MemberListClick(Sender: TObject);
+{ A private conversation with somebody in the People panel. }
+procedure TMainForm.OpenMember(const Who: string);
 begin
-  if (MemberList.ItemIndex >= 0) and (MemberList.ItemIndex < MemberNames.Count) and (MemberNames[MemberList.ItemIndex] <> '') and not
-    SameText(MemberNames[MemberList.ItemIndex], MyName) then
-    OpenRoom('@' + MemberNames[MemberList.ItemIndex]);
+  if SameText(Who, MyName) then
+    Exit;
+  FocusComposer;
+  OpenRoom('@' + Who);
 end;
 
 procedure TMainForm.ActFindExecute(Sender: TObject);
-var
-  Picked, Link: string;
-  Generation: integer;
 begin
-  if OpeningBusy then
-    Exit;
-  if InDm and DmLocked then
+  if IrcTab then
+    IrcPane.Search
+  else if OpeningBusy or (Room = '') then
+    Exit
+  else if InDm and DmLocked then
+    NoticeToast.Show('Search is not possible in a locked conversation because the server cannot read it.')
+  else
   begin
-    NoticeToast.Show('Search is not possible in a locked conversation because the server cannot read it.');
-    Exit;
+    ShowList(False);
+    ShowSearch(RoomHeader, SearchEdit, True);
+    if SearchEdit.CanFocus then
+      SearchEdit.SetFocus;
   end;
-  Generation := RoomGen;
-  Picked := Room;
-  if FindInRoom(Picked, Link, @MessagesResource) then
-    if Generation = RoomGen then
-      FollowLink(Picked, Link);
+end;
+
+procedure TMainForm.SearchEditKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
+begin
+  if Key = VK_ESCAPE then
+  begin
+    Key := 0;
+    SearchEdit.Clear;
+    ShowSearch(RoomHeader, SearchEdit, not NarrowMode);
+    if SidePart = FindPane then
+      ThreadClosed(nil);
+    FocusComposer;
+  end
+  else if (Key = VK_RETURN) and (Trim(SearchEdit.Text) <> '') and (Room <> '') and not OpeningBusy then
+  begin
+    Key := 0;
+    if InDm and DmLocked then
+    begin
+      ActFindExecute(nil);
+      Exit;
+    end;
+    ShowFind;
+    FindPane.Search(Room, Trim(SearchEdit.Text));
+  end;
+end;
+
+{ What was found, or is pinned, takes the place of a thread. }
+procedure TMainForm.ShowFind;
+begin
+  ThreadPane.ClearThread;
+  SidePart := FindPane;
+  ShowPanes;
+  ShowPeople;
+end;
+
+procedure TMainForm.FindClosed(Sender: TObject);
+begin
+  SearchEdit.Clear;
+  ThreadClosed(nil);
+end;
+
+procedure TMainForm.FoundPick(const ARoom, Link: string);
+var
+  Picked: string;
+begin
+  Picked := ARoom;
+  // in one column the room takes the list's place again
+  if NarrowMode then
+    ThreadClosed(nil);
+  FollowLink(Picked, Link);
 end;
 
 { What a find or the pins gave back: a room, a message in it, or a thread. }
@@ -4487,7 +5568,7 @@ begin
     else
     begin
       JumpId := 0;
-      NoticeToast.Show('That message is further back than this reads. The channel is open at its end.');
+      NoticeToast.Show('That message is too far back to show here. You are at the newest messages instead.');
     end;
     Exit;
   end;
@@ -4513,27 +5594,42 @@ begin
 end;
 
 procedure TMainForm.ActPinsExecute(Sender: TObject);
-var
-  Picked, Link: string;
-  Generation: integer;
 begin
-  if InDm then
+  if InDm or IrcTab or (Room = '') then
     Exit;
-  Picked := Room;
-  Generation := RoomGen;
+  ShowFind;
+  FindPane.ShowPins(Room);
+end;
+
+{ A new password gives this program a new sign-in.  The live connection
+  rests while it changes, so the old one's end is no news. }
+procedure TMainForm.SignInMoves(Moving: boolean);
+begin
+  StopLive;
+  if Moving then
+    Exit;
+  Accounts.Values[Server] := Token;
+  SaveAccount;
   try
-    if ShowPins(Picked, Link, @MessagesResource) and (Generation = RoomGen) then
-      FollowLink(Picked, Link);
+    StartLive;
   except
-    on E: Exception do
-      ShowError(E, 'actpinsexecute');
+    // polling goes on without it
+    StopLive;
   end;
 end;
 
 procedure TMainForm.ActSettingsExecute(Sender: TObject);
+var
+  Kept: TLocalSettings;
 begin
   try
-    EditSettings(AutoAway, TextScale);
+    Kept.AutoAway := AutoAway;
+    Kept.Scale := TextScale;
+    Kept.Notes := NotesOn;
+    EditSettings(Kept, @SignInMoves);
+    AutoAway := Kept.AutoAway;
+    TextScale := Kept.Scale;
+    NotesOn := Kept.Notes;
     ApplyScale;
     SaveAccount;
     // Laid out afresh at the new size: back to the newest messages.
@@ -4683,7 +5779,7 @@ procedure TMainForm.StartEdit(I: integer);
 var
   Msg: TJSONObject;
 begin
-  if OpeningBusy or not SiteCan('edit-own') or (I < 0) or (I >= Shown.Count) then
+  if OpeningBusy or AsSent or not SiteCan('edit-own') or (I < 0) or (I >= Shown.Count) then
     Exit;
   Msg := TJSONObject(Shown[I]);
   if not SameText(Msg.Get('name', ''), MyName) or Msg.Get('deleted', False) then
@@ -4699,7 +5795,7 @@ begin
   EditingId := Msg.Get('id', 0);
   Composer.Text := Msg.Get('body', '');
   Composer.SelStart := UTF8Length(Composer.Text);
-  TypingLabel.Caption := 'Editing your message. Esc stops.';
+  TypingLabel.Caption := 'Editing your message. Press Esc to cancel.';
   ShowAnswer;
   ShowRoomMenu;
   Composer.SetFocus;
@@ -4719,26 +5815,20 @@ end;
 { One panel on the right at a time, as on the web page. }
 procedure TMainForm.OpenThreadOn(Id: integer);
 begin
-  ThreadPane.SetMember(MyName, RoomCan('react'), RoomCan('pin'), RoomCan('delete-any'), SiteCan('edit-own'), SiteCan('delete-own'), MyReactions);
+  ThreadPane.SetMember(MyName, RoomCan('react'), RoomCan('pin'), RoomCan('delete-any') and not AsSent,
+    SiteCan('edit-own') and not AsSent, SiteCan('delete-own') and not AsSent, MyReactions);
   ThreadPane.OpenThread(Id);
-  if NarrowMode then
-  begin
-    // The thread takes the room's place; closing it brings the room back.
-    ThreadPane.Align := alClient;
-    RoomPanel.Visible := False;
-  end
-  else
-  begin
-    ThreadPane.Align := alRight;
-    Splitter3.Visible := True;
-    Splitter3.Left := ThreadPane.Left - Splitter3.Width;
-  end;
+  FindPane.Clear;
+  SidePart := ThreadPane;
+  ShowPanes;
   ShowPeople;
   ShowConnection;
 end;
 
 procedure TMainForm.Notify(const Title, Words: string);
 begin
+  if not NotesOn then
+    Exit;
   Tray.BalloonTitle := Title;
   Tray.BalloonHint := Words;
   Tray.ShowBalloonHint;
@@ -4774,9 +5864,9 @@ begin
   Application.BringToFront;
   Target := PendingTarget;
   PendingTarget := '';
-  if (Target <> '') and (Target <> Room) then
+  if Target <> '' then
   try
-    OpenRoom(Target);
+    OpenKey(Target);
   except
     on E: Exception do
       ShowError(E, 'trayclick');
@@ -4861,6 +5951,27 @@ begin
   Result := (Card = nil) or (Card.Find('can') = nil) or Card.Objects['can'].Get(Perm, False);
 end;
 
+{ A channel whose messages stay as they were sent: nobody edits or deletes
+  there, a moderator neither. }
+function TMainForm.AsSent: boolean;
+begin
+  Result := not InDm and (Card <> nil) and Card.Get('as_sent', False);
+end;
+
+{ Someone's profile turned ignoring on or off: what is on show follows. }
+procedure TMainForm.ProfileIgnored(const Who: string; Ignored: boolean);
+var
+  OldY: integer;
+begin
+  if not InDm and MarkIgnored(Shown, Who, Ignored) then
+  begin
+    OldY := Messages.ScrollY;
+    Render;
+    Messages.ScrollTo(OldY);
+  end;
+  ThreadPane.SetIgnored(Who, Ignored);
+end;
+
 function TMainForm.SiteCan(const Perm: string): boolean;
 begin
   Result := (MyCan = nil) or (MyCan.IndexOf(Perm) >= 0);
@@ -4885,8 +5996,7 @@ begin
   end;
   Answer := Job.ObjectJSON;
   try
-    if Answer.Get('info', '') <> '' then
-      NoticeToast.Show(Answer.Get('info', ''));
+    ShowCommandAnswer(Answer.Get('info', ''));
   finally
     Answer.Free;
   end;
@@ -5035,7 +6145,7 @@ begin
     for Item in Staff do
       if TJSONObject(Item.Value).Get('name', '') <> MyName then
         Names.Add(TJSONObject(Item.Value).Get('name', ''));
-    Who := Trim(InputComboEx('Take someone out', 'Who leaves this channel (an invite brings them back):', Names, True));
+    Who := Trim(InputComboEx('Remove someone', 'Who should be removed from this channel? You can invite them back later.', Names, True));
   finally
     Names.Free;
   end;
@@ -5088,37 +6198,13 @@ begin
   NarrowMode := ClientWidth < cNarrow;
   if NarrowMode = Was then
     Exit;
+  ListInFront := False;
   if NarrowMode then
-  begin
-    WideListWidth := RoomList.Width;
-    Splitter1.Visible := False;
-    Splitter3.Visible := False;
-    ListInFront := False;
-    RoomList.Visible := False;
-    if ThreadPane.Visible then
-    begin
-      ThreadPane.Align := alClient;
-      RoomPanel.Visible := False;
-    end
-    else
-      RoomPanel.Visible := True;
-  end
+    WideListWidth := SidePanel.Width
   else
-  begin
-    ListInFront := False;
-    RoomList.Align := alLeft;
-    RoomList.Width := WideListWidth;
-    RoomList.Visible := True;
-    Splitter1.Visible := True;
-    Splitter1.Left := RoomList.Width;
-    RoomPanel.Visible := True;
-    ThreadPane.Align := alRight;
-    if ThreadPane.Visible then
-    begin
-      Splitter3.Visible := True;
-      Splitter3.Left := ThreadPane.Left - Splitter3.Width;
-    end;
-  end;
+    SidePanel.Width := WideListWidth;
+  ShowPanes;
+  ShowSearch(RoomHeader, SearchEdit, not NarrowMode);
   ShowHeader(HeadPic, HeadTitle, HeadNote);
   ShowPeople;
 end;
@@ -5129,20 +6215,7 @@ begin
   if not NarrowMode then
     Exit;
   ListInFront := InFront;
-  if InFront then
-  begin
-    if ThreadPane.Visible then
-      ThreadClosed(nil);
-    RoomPanel.Visible := False;
-    RoomList.Align := alClient;
-    RoomList.Visible := True;
-  end
-  else
-  begin
-    RoomList.Visible := False;
-    RoomList.Align := alLeft;
-    RoomPanel.Visible := not ThreadPane.Visible;
-  end;
+  ShowPanes;
 end;
 
 { The link in the header, in one column: Rooms brings the list. }
@@ -5160,6 +6233,9 @@ var
 begin
   Messages.HTMLScale := TextScale;
   ThreadPane.Replies.HTMLScale := TextScale;
+  FindPane.Results.HTMLScale := TextScale;
+  IrcPane.Lines.HTMLScale := TextScale;
+  IrcPane.FindPane.Results.HTMLScale := TextScale;
   if TextScale = 100 then
     Pt := 0
   else
@@ -5170,23 +6246,62 @@ begin
     Pt := Round(Pt * TextScale / 100);
   end;
   Composer.Font.Size := Pt;
+  IrcPane.Composer.Font.Size := Pt;
   ThreadPane.ReplyBox.Font.Size := Pt;
+  NoteText.Font.Size := Pt;
+  ThreadPane.NoteText.Font.Size := Pt;
 end;
 
 { Every color mixed from the system's: again, after its theme changed. }
+{ The left column's colors: the web page's tints over the system's own paper,
+  so a light theme has a light column and a dark one a dark column. }
+procedure TMainForm.ColorSide;
+var
+  Paper, Ink: TColor;
+begin
+  Ink := ColorToRGB(clWindowText);
+  with RoomList.Colors do
+    if IsDark(clWindow) then
+    begin
+      Paper := Mix(clWindow, clBlack, 0.3);
+      Active := Mix(Paper, $FF8C5B, 0.3);
+      Accent := $FF8C5B;
+      Hot := $4C3AC9;
+      Strong := clWhite;
+    end
+    else
+    begin
+      Paper := Mix(clWindow, $8A5A2E, 0.17);
+      Active := Mix(Paper, $F06A1E, 0.24);
+      Accent := $D6632C;
+      Hot := $3623B4;
+      Strong := Mix(Ink, $30190E, 0.5);
+    end;
+  RoomList.Colors.Ink := Ink;
+  RoomList.Colors.Dim := Mix(Paper, Ink, 0.68);
+  RoomList.Colors.Hover := Mix(Paper, Ink, 0.07);
+  RoomList.Colors.Count := Mix(Paper, Ink, 0.14);
+  RoomList.Colors.CountInk := Mix(Paper, Ink, 0.85);
+  RoomList.Color := Paper;
+  SidePanel.Color := Paper;
+  TypingLabel.Font.Color := Muted(clBtnFace, clWindowText);
+end;
+
 procedure TMainForm.Retheme;
 begin
   ThemePaper := ColorToRGB(clWindow);
   ThemeInk := ColorToRGB(clWindowText);
   StripeMemo(Messages);
   SizeExpiryBox(FileExpiryBox);
-  RoomList.Color := Mix(clWindow, clWindowText, 0.035);
+  ColorSide;
   HeaderRule.Pen.Color := Mix(RoomPanel.Color, InkOf(RoomHeader.Font.Color), 0.2);
   HeaderRule.Brush.Color := HeaderRule.Pen.Color;
   ShowHeader(HeadPic, HeadTitle, HeadNote);
   ShowRooms;
   ShowPeople;
   ThreadPane.Retheme;
+  FindPane.Retheme;
+  IrcPane.Retheme;
   Invalidate;
 end;
 
@@ -5194,8 +6309,27 @@ end;
 procedure TMainForm.ReadStaff;
 begin
   if SignInEnded or ChatOff then Exit;
-  if (Room <> '') and not InDm and not OpeningBusy then
+  if (Card <> nil) and (Card.Get('bridge', '') = 'irc') and not InDm and not OpeningBusy then
+    ApiGetAsync('/api/room/people?' + Query(['room', Room]), @RelayedDone, RoomGen, 'members')
+  else if (Room <> '') and not InDm and not OpeningBusy then
     ApiGetAsync('/api/room/members?' + Query(['room', Room]), @StaffDone, RoomGen, 'members');
+end;
+
+procedure TMainForm.RelayedDone(Job: TApiJob);
+var
+  Answer: TJSONObject;
+begin
+  if (Job.Tag <> RoomGen) or (Job.Error <> '') then
+    Exit;
+  Answer := Job.ObjectJSON;
+  try
+    Staff.Clear;
+    Relayed.Free;
+    Relayed := ArrayOf(Answer, 'people').Clone as TJSONArray;
+  finally
+    Answer.Free;
+  end;
+  ShowPeople;
 end;
 
 procedure TMainForm.StaffDone(Job: TApiJob);
@@ -5221,8 +6355,8 @@ procedure TMainForm.SavingProps(Sender: TObject);
 begin
   if NarrowMode then
   begin
-    RoomList.Align := alLeft;
-    RoomList.Width := WideListWidth;
+    SidePanel.Align := alLeft;
+    SidePanel.Width := WideListWidth;
   end;
 end;
 
@@ -5245,11 +6379,17 @@ end;
 procedure TMainForm.SignOutDone(Job: TApiJob);
 begin
   ActSignOut.Enabled := True;
+  // signed out here whatever the server said; not told, it still honors the
+  // sign-in, which the member can end on the website
+  if (Job.Error <> '') and (Job.Status <> 401) then
+    SignInNote := 'You are signed out on this computer, but the server did not confirm it (' + Trim(Job.Error) +
+      '). To be sure, end this sign-in on your profile page on the website.';
   Disconnect;
   Token := '';
   if Accounts.IndexOfName(Server) >= 0 then
     Accounts.Delete(Accounts.IndexOfName(Server));
   SaveAccount;
+  BuildServersMenu;
   Application.QueueAsyncCall(@Start, 0);
 end;
 
@@ -5273,6 +6413,7 @@ begin
   ThreadPane.AccountReady := True;
   RetrySendRoom := '';
   ConnectionText := '';
+  IrcPane.Trouble := '';
   ProbePending := False;
   ReauthPending := False;
   AdminMenu.Visible := False;
@@ -5307,6 +6448,8 @@ begin
   WipeBytes(MyKey);
   WipeBytes(DmKey);
   ThreadClosed(nil);
+  ThreadPane.ForgetDrafts;
+  HideNote;
   Shown.Clear;
   DmReload.Clear;
   Previews.Clear;
@@ -5315,6 +6458,12 @@ begin
   WipeText(DraftBeforeEdit);
   WipeText(SentText);
   WipeText(AfterOpen);
+  WipeText(LineTyped);
+  WipeText(LineWords);
+  AfterOpen := '';
+  AfterOpenFor := '';
+  LineTyped := '';
+  LineWords := '';
   SentRoom := '';
   OpenPub := '';
   OpenKeyName := '';
@@ -5325,6 +6474,7 @@ begin
   DownloadPending.Clear;
   ClearAnswer;
   Commands.Clear;
+  AnywhereCommands.Clear;
   SuggestTimer.Enabled := False;
   SuggestQuery := '';
   SuggestNames.Clear;
@@ -5334,10 +6484,21 @@ begin
   EditingId := 0;
   Messages.Clear;
   RoomList.Clear;
-  Slugs.Clear;
-  MemberList.Clear;
+  Side.Clear;
+  SideShape := '';
+  Jumped.Clear;
+  Notices.Clear;
+  JumpEdit.Clear;
+  IrcPane.Reset;
+  SiteTitle := '';
+  IrcTab := False;
+  ShowPanes;
+  ArrangeTabs;
+  MemberList.Html.Clear;
+  MemberList.HtmlChanged;
   MemberNames.Clear;
   Staff.Clear;
+  FreeAndNil(Relayed);
   HereSeen.Clear;
   RoomsSeen.Clear;
   DmsSeen.Clear;
@@ -5371,7 +6532,7 @@ var
   Url: string;
 begin
   ServersMenu.Clear;
-  if (Server <> '') and (Accounts.IndexOfName(Server) < 0) then
+  if (Server <> '') and (Token <> '') and (Accounts.IndexOfName(Server) < 0) then
     Accounts.Values[Server] := Token;
   for I := 0 to Accounts.Count - 1 do
   begin
@@ -5570,7 +6731,13 @@ procedure TMainForm.ActReloadExecute(Sender: TObject);
 begin
   if Commands.Count = 0 then
     ApiGetAsync('/api/commands', @CommandsDone);
-  OpenRoom(Room);
+  if IrcTab then
+  begin
+    IrcPane.LoadList;
+    IrcPane.Open(0);
+  end
+  else
+    OpenRoom(Room);
 end;
 
 procedure TMainForm.ActAboutExecute(Sender: TObject);
@@ -5608,6 +6775,8 @@ begin
     begin
       Sync;
       ReadStaff;
+      ReadNotices;
+      IrcPane.Tick;
       if InDm then
       begin
         if LiveId = '' then

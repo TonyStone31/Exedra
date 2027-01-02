@@ -117,7 +117,7 @@ var
 begin
   NeedWrite(Me);
   if not MayUpload(Me) then
-    Refuse(403, 'Adding files to posts is not open to you here.');
+    Refuse(403, 'You are not allowed to add files to posts here.');
   if R.Files.Count <> 1 then
     Refuse(400, 'Send one file at a time.');
   Result := R.Files[0];
@@ -126,18 +126,18 @@ begin
   // a member's uploads one after another: two at once would each find room
   // for itself in the same space
   if IntValue('SELECT ' + SqlLock(':n', 10), ['files-' + IntToStr(Me.Id)]) <> 1 then
-    Refuse(409, 'Another of your files is still being taken in. Try again.');
+    Refuse(409, 'Another of your files is still being processed. Try again in a moment.');
   // let go by the request's handler once the file's row is saved for good
   FileLock := 'files-' + IntToStr(Me.Id);
   if IntValue('SELECT COALESCE(SUM(size), 0) FROM files WHERE user_id = :u', [Me.Id]) + Result.Size > SettingInt('user_quota_mb', 500) * int64(1024 * 1024) then
-    Refuse(413, 'Your files are at their limit. Delete some messages with files first.');
+    Refuse(413, 'You have used all your file space. Delete some messages that have files first.');
   Kind := LowerCase(ExtractFileExt(Result.FileName));
   Delete(Kind, 1, 1);
   if (Kind = '') or (Pos(' ' + Kind + ' ', UploadTypes) = 0) then
     Refuse(415, 'That kind of file is not accepted here.');
   // a picture is one by its first bytes, whatever its name says
   if (Pos(' ' + Kind + ' ', PICTURE_TYPES) > 0) and (ImageType(Result.LocalFileName) = '') then
-    Refuse(415, 'That file is not the picture its name says it is.');
+    Refuse(415, 'The content of that file is not the kind of picture its name says it is.');
   // outside a transaction, the scan's row of a refusal stays
   if not UploadScanPasses(Me.Id, 'forum', Result.FileName, Result.LocalFileName, Refusal, Code) then
     Refuse(Code, Refusal);
@@ -207,5 +207,5 @@ initialization
   RegisterFileGuard(FORUM_FILE, @MayFetchFile);
   RegisterPermission('forum-upload', 'Add files to forum posts', 'member');
   RegisterSetting('forum_upload_mb', 'Largest file in a forum post, in MB (0: no files; 32 MB at most)', '5', 'number', 'Forum');
-  RegisterSetting('forum_upload_types', 'Kinds of file accepted in forum posts (endings, between blanks)', DEFAULT_TYPES, 'longtext', 'Forum');
+  RegisterSetting('forum_upload_types', 'Kinds of file accepted in forum posts (file name endings with spaces between them)', DEFAULT_TYPES, 'longtext', 'Forum');
 end.

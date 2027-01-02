@@ -596,7 +596,7 @@ rtl.module("app_profile",["System","JS","Web","weborworker","app_helpers"],funct
       async function Submit(E) {
         var Fields = null;
         E.preventDefault();
-        if (!window.confirm(window.t("Close your account for good?"))) return;
+        if (!window.confirm(window.t("Close your account permanently?"))) return;
         try {
           Fields = pas.JS.New(["anonymous",$impl.OneOrZero(Anonymous.checked)]);
           if (Boolean(pas.app_helpers.Me.password)) {
@@ -615,7 +615,7 @@ rtl.module("app_profile",["System","JS","Web","weborworker","app_helpers"],funct
       Box = pas.app_helpers.El("details","leave",undefined);
       Box.appendChild(pas.app_helpers.El("summary","",window.t("Close this account")));
       Named = !Object.is(pas.app_helpers.Me.closedNames,"anonymous");
-      Words = window.t("Closing your account signs you out everywhere, for good. Your email address, password, picture and profile are wiped, and nobody else can take your name.") + " ";
+      Words = window.t("Closing your account signs you out everywhere, permanently. Your email address, password, picture and profile are deleted, and nobody else can take your name.") + " ";
       if (Named) {
         Words = Words + window.t("What you wrote here stays, under your name unless you tick the box.")}
        else Words = Words + window.t('What you wrote here stays, shown as written by "Former member".');
@@ -1514,7 +1514,7 @@ rtl.module("app_panel",["System","JS","Web","app_helpers"],function () {
     Words.maxLength = 4000;
     Words.placeholder = window.t("What went wrong, or what looked wrong? What were you doing?");
     Send = pas.app_helpers.El("button","primary",window.t("Send the report"));
-    Form.append(Words,pas.app_helpers.El("p","hint",window.t("Sent along: this page's address, your browser and screen size, and the last errors this page showed. Nothing else.")),Send);
+    Form.append(Words,pas.app_helpers.El("p","hint",window.t("The report also includes this page's address, your browser and screen size, and the last errors this page showed. Nothing else is sent.")),Send);
     Form.addEventListener("submit",Submit);
     Box.appendChild(Form);
     Words.focus();
@@ -1530,7 +1530,27 @@ rtl.module("app_panel",["System","JS","Web","app_helpers"],function () {
 rtl.module("app_account",["System","JS","Web","app_helpers"],function () {
   "use strict";
   var $mod = this;
-  var $impl = $mod.$impl;
+  var Rights = ["view-admin","manage-permissions","manage-settings","manage-channels","manage-private","read-reports","manage-blocks","view-visitors","view-storage"];
+  this.MayAdmin = function () {
+    var Result = false;
+    var I = 0;
+    Result = true;
+    for (I = 0; I <= 8; I++) if (pas.app_helpers.May(Rights[I])) return Result;
+    Result = pas.app_helpers.Extras.adminTabs.some(function (Extra, Index, List) {
+      var Result = false;
+      Result = Boolean(Extra["permission"]) && pas.app_helpers.May(Extra["permission"]);
+      return Result;
+    }) || pas.app_helpers.Extras.adminScripts.some(function (Extra, Index, List) {
+      var Result = false;
+      Result = Extra["permissions"].some(function (P, At, All) {
+        var Result = false;
+        Result = pas.app_helpers.May(P);
+        return Result;
+      });
+      return Result;
+    });
+    return Result;
+  };
   this.RenderAccount = function () {
     var Tools = null;
     var Report = null;
@@ -1553,7 +1573,7 @@ rtl.module("app_account",["System","JS","Web","app_helpers"],function () {
       Tools.push(Install);
     };
     if (Boolean(pas.app_helpers.Me.name)) Tools.push(pas.app_notify.BellButton());
-    window.Side.account(pas.JS.New(["name",pas.app_helpers.Me.name,"avatar",pas.app_helpers.Me.avatar,"admin",$impl.MayAdmin(),"tools",Tools,"links",pas.app_helpers.Extras.accountLinks,"unconfirmed",Object.is(pas.app_helpers.Me.verified,false)]));
+    window.Side.account(pas.JS.New(["name",pas.app_helpers.Me.name,"avatar",pas.app_helpers.Me.avatar,"admin",$mod.MayAdmin(),"tools",Tools,"links",pas.app_helpers.Extras.accountLinks,"unconfirmed",Object.is(pas.app_helpers.Me.verified,false)]));
   };
   this.JoinForm = function (Caption) {
     var Result = null;
@@ -1607,29 +1627,6 @@ rtl.module("app_account",["System","JS","Web","app_helpers"],function () {
     Form.addEventListener("submit",Submit);
     Result = Form;
     return Result;
-  };
-  $mod.$implcode = function () {
-    var Rights = ["view-admin","manage-permissions","manage-settings","manage-channels","manage-private","read-reports","manage-blocks","view-visitors","view-storage"];
-    $impl.MayAdmin = function () {
-      var Result = false;
-      var I = 0;
-      Result = true;
-      for (I = 0; I <= 8; I++) if (pas.app_helpers.May(Rights[I])) return Result;
-      Result = pas.app_helpers.Extras.adminTabs.some(function (Extra, Index, List) {
-        var Result = false;
-        Result = Boolean(Extra["permission"]) && pas.app_helpers.May(Extra["permission"]);
-        return Result;
-      }) || pas.app_helpers.Extras.adminScripts.some(function (Extra, Index, List) {
-        var Result = false;
-        Result = Extra["permissions"].some(function (P, At, All) {
-          var Result = false;
-          Result = pas.app_helpers.May(P);
-          return Result;
-        });
-        return Result;
-      });
-      return Result;
-    };
   };
 },["app_notify","app_panel"]);
 rtl.module("app_notify",["System","JS","Web","app_helpers"],function () {
@@ -1850,7 +1847,7 @@ rtl.module("AppPage",["System","JS","Web","weborworker","app_helpers","app_menu"
       pas.app_profile.StartAway();
       pas.app_admin.StartAdmin();
       pas.app_helpers.Extras = pas.JS.New(["groups",new Array(),"cards",new Array(),"badges",new Array(),"rooms",new Array(),"commands",new Object(),"adminTabs",new Array(),"adminScripts",new Array(),"adminOverview",new Array(),"settingGroups",new Object(),"accountLinks",new Array(),"places",new Object()]);
-      window["Chat"] = pas.JS.New(["extras",pas.app_helpers.Extras,"me",pas.app_helpers.Me,"state",pas.app_helpers.S,"icons",pas.app_helpers.Icons,"el",pas.app_helpers.SideEl,"link",pas.app_helpers.SideLink,"icon",pas.app_helpers.SideIcon,"get",pas.app_helpers.Get,"post",pas.app_helpers.KeysPost,"enc",pas.app_helpers.Enc,"toast",pas.app_helpers.Toast,"failed",pas.app_helpers.Failed,"route",pas.app_router.Route,"openPanel",pas.app_panel.OpenPanel,"closePanel",pas.app_panel.ClosePanel,"renderSide",pas.app_router.RenderSide,"ago",pas.app_helpers.Ago,"subTabs",pas.app_admin.SubTabs,"facts",pas.app_admin.Facts,"chip",pas.app_admin.Chip,"waiting",pas.app_admin.Waiting,"$",pas.app_helpers.Find,"stream",pas.app_helpers.Stream,"Site",pas.app_helpers.SiteName,"iconButton",pas.app_helpers.SideIconButton,"sizeText",pas.app_helpers.SizeText,"syncNow",pas.app_router.SyncNow,"toggleMenu",pas.app_router.ToggleMenu,"locale",pas.app_helpers.Locale,"clock",pas.app_helpers.Clock,"shared",pas.app_profile.Shared,"loadScript",pas.app_admin.LoadScript,"parts",pas.app_router.Parts,"body",pas.app_helpers.Body,"panel",pas.app_helpers.Panel,"avatar",pas.app_helpers.SideAvatar,"dayLabel",pas.app_helpers.DayLabel,"keepPinned",pas.app_helpers.KeepPinned,"pinWatch",pas.app_helpers.PinWatch,"nearBottom",pas.app_helpers.NearBottom,"may",pas.app_helpers.May,"mayHere",pas.app_helpers.MayHere,"notify",pas.app_notify.Notify,"popMenu",pas.app_menu.PopMenu,"closeMenu",pas.app_menu.CloseMenu,"joinForm",pas.app_account.JoinForm,"confirmBox",pas.app_profile.ConfirmBox,"layerOpened",pas.app_router.LayerOpened,"layerClosed",pas.app_router.LayerClosed,"offerNotifications",pas.app_notify.OfferNotifications,"subscribePush",pas.app_notify.SubscribePush]);
+      window["Chat"] = pas.JS.New(["extras",pas.app_helpers.Extras,"me",pas.app_helpers.Me,"state",pas.app_helpers.S,"icons",pas.app_helpers.Icons,"el",pas.app_helpers.SideEl,"link",pas.app_helpers.SideLink,"icon",pas.app_helpers.SideIcon,"get",pas.app_helpers.Get,"post",pas.app_helpers.KeysPost,"enc",pas.app_helpers.Enc,"toast",pas.app_helpers.Toast,"failed",pas.app_helpers.Failed,"route",pas.app_router.Route,"openPanel",pas.app_panel.OpenPanel,"closePanel",pas.app_panel.ClosePanel,"renderSide",pas.app_router.RenderSide,"ago",pas.app_helpers.Ago,"subTabs",pas.app_admin.SubTabs,"facts",pas.app_admin.Facts,"chip",pas.app_admin.Chip,"waiting",pas.app_admin.Waiting,"$",pas.app_helpers.Find,"stream",pas.app_helpers.Stream,"Site",pas.app_helpers.SiteName,"iconButton",pas.app_helpers.SideIconButton,"sizeText",pas.app_helpers.SizeText,"syncNow",pas.app_router.SyncNow,"toggleMenu",pas.app_router.ToggleMenu,"locale",pas.app_helpers.Locale,"clock",pas.app_helpers.Clock,"shared",pas.app_profile.Shared,"loadScript",pas.app_admin.LoadScript,"parts",pas.app_router.Parts,"body",pas.app_helpers.Body,"panel",pas.app_helpers.Panel,"avatar",pas.app_helpers.SideAvatar,"dayLabel",pas.app_helpers.DayLabel,"keepPinned",pas.app_helpers.KeepPinned,"pinWatch",pas.app_helpers.PinWatch,"nearBottom",pas.app_helpers.NearBottom,"may",pas.app_helpers.May,"mayAdmin",pas.app_account.MayAdmin,"mayHere",pas.app_helpers.MayHere,"notify",pas.app_notify.Notify,"popMenu",pas.app_menu.PopMenu,"closeMenu",pas.app_menu.CloseMenu,"joinForm",pas.app_account.JoinForm,"confirmBox",pas.app_profile.ConfirmBox,"layerOpened",pas.app_router.LayerOpened,"layerClosed",pas.app_router.LayerClosed,"offerNotifications",pas.app_notify.OfferNotifications,"subscribePush",pas.app_notify.SubscribePush]);
       window["Site"] = window["Chat"];
       if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded",function (E) {

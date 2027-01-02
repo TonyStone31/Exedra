@@ -19,7 +19,8 @@ procedure ShowBox;
 // ends with the connection.
 procedure DrawHint;
 // Sends one text to a window; false when it was refused, which is shown.
-function SayTo(Id: NativeInt; const Words: string): boolean; async;
+// Stay: a window the words open, such as ChanServ's, is not gone to.
+function SayTo(Id: NativeInt; const Words: string; Stay: boolean = False): boolean; async;
 procedure AddName(const Nick: string);
 procedure FocusBox;
 procedure StartCompose;
@@ -30,9 +31,9 @@ uses chat_composer, myirc_lines, myirc_people, myirc_main, myirc_forms, myirc_li
 
 const
   PASTE_ASKS = 3;     // more lines than this in a paste are asked about
-  Commands: array[0..23] of string = ('/away', '/back', '/ban', '/close', '/cs', '/ignore', '/invite', '/join', '/kick', '/list',
-    '/me', '/mode', '/msg', '/names', '/nick', '/notice', '/ns', '/part', '/query', '/quote', '/topic', '/unignore', '/whois',
-    '/help');
+  Commands: array[0..32] of string = ('/away', '/back', '/ban', '/bans', '/close', '/cs', '/deop', '/devoice', '/ignore', '/invite', '/join',
+    '/kick', '/kickban', '/list', '/me', '/mode', '/msg', '/names', '/nick', '/notice', '/ns', '/op', '/part', '/query', '/quiet',
+    '/quote', '/topic', '/unban', '/unignore', '/unquiet', '/voice', '/whois', '/help');
 
 var
   Box: TArea;
@@ -176,7 +177,7 @@ end;
 
 // --------------------------------------------------------------- sending
 
-function SayTo(Id: NativeInt; const Words: string): boolean; async;
+function SayTo(Id: NativeInt; const Words: string; Stay: boolean): boolean; async;
 var
   Got: TJSObject;
 begin
@@ -184,7 +185,7 @@ begin
   try
     Got := TJSObject(await(JSValue, Ask('/api/myirc/say', new(['buffer', Id, 'text', Words]))));
     Result := True;
-    if Truthy(Got['open']) then OpenWhenListed(NativeInt(Got['open']));
+    if Truthy(Got['open']) and not Stay then OpenWhenListed(NativeInt(Got['open']));
     // without the live connection nothing else brings the line
     if not LiveOn then CatchUp;
   except
